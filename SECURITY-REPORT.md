@@ -163,3 +163,21 @@ Added later the same day: a TOTP second step (RFC 6238, SHA-1, 6 digits, 30 seco
 **Note:** the app's code is public on GitHub, so how it works is not a secret. Its security rests on the master password, the code and the encryption, not on hiding the design. These changes stop the screen from helping someone who is guessing.
 
 **Re-test:** 145 checks pass.
+
+## Round 5 – on-device accounts
+
+Sign-in is now **username + password** (+ verification code). Each account has its own vault, sync settings and one-time-code state on the device.
+
+| Check | Result |
+|---|---|
+| Account storage is named by `SHA-256("pwvault-acct-v1|" + username)`, so storage keys and data never contain usernames | Pass |
+| An unknown username gives the same message, and takes about the same time (a dummy key derivation is run), as a wrong password | Pass |
+| One account's password does not open another account | Pass |
+| New accounts derive the key from `username + "\n" + password`, so a copy of the data placed under another username does not open even with the right password | Pass |
+| The slow-down after failed sign-ins is shared by all usernames, so cycling through usernames doesn't avoid it | Pass |
+| Sync settings and tokens are per account | Pass |
+| A vault from before accounts becomes an account on its first sign-in; the old storage keys are removed | Pass |
+
+**Accepted:** creating an account with a username that already exists on the device is refused, so someone holding the device can test whether one exact username exists there. They still need the password, the code and the slow key derivation to get in.
+
+**Re-test:** 169 checks pass.

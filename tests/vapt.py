@@ -18,7 +18,7 @@ with sync_playwright() as p:
   # autocomplete leakage
   ac=pg.evaluate("[...document.querySelectorAll('input[type=password]')].map(i=>i.id+':'+i.autocomplete)")
   ok('Browser will not offer to save master/entry passwords',all(x.endswith(':off') for x in ac),ac)
-  pg.fill('#mp','mango river laptop');pg.fill('#mp2','mango river laptop');pg.click('#lkGo');W(2500)
+  pg.fill('#acct','andrew');pg.fill('#mp','mango river laptop');pg.fill('#mp2','mango river laptop');pg.click('#lkGo');W(2500)
   # XSS in every field
   X='<img src=x onerror=alert(1)><script>alert(2)</script>"><svg onload=alert(3)>'
   pg.click('#addBtn');pg.fill('#fSite',X);pg.fill('#fUser',X);pg.fill('#fNote',X);pg.fill('#fPw',X);pg.click('#fSave');W(600)
@@ -30,12 +30,12 @@ with sync_playwright() as p:
   vis=fr.frame_locator('#f').locator('body').evaluate("b=>getComputedStyle(b).display!=='none'&&!!document.getElementById('lkTitle')&&getComputedStyle(document.documentElement).visibility!=='hidden'")
   ok('Clickjacking: app refuses to run inside another site\'s frame',not vis,'framed and usable' if vis else 'blocked')
   # malicious backup: proto keys + future tombstone + oversized fields
-  st=json.loads(pg.evaluate("localStorage.getItem('pwvault-store-v1')"))
+  st=json.loads(pg.evaluate("localStorage.getItem(Object.keys(localStorage).find(k=>/^pwv2:.+:store$/.test(k)))"))
   eid=[k for k in st if k.startswith('e-')][0]
   evil={'app':'password-vault','v':1,'store':{**st,'__proto__':{'polluted':1},'constructor':{'x':1},eid:{'del':True,'t':9e15},'zzz':{'m':'A'*10,'p':'B','t':1}}}
   open('/tmp/evil.json','w').write(json.dumps(evil))
   pg.click('#t-sync');pg.set_input_files('#impFile','/tmp/evil.json');W(600)
-  after=json.loads(pg.evaluate("localStorage.getItem('pwvault-store-v1')") or '{}')
+  after=json.loads(pg.evaluate("localStorage.getItem(Object.keys(localStorage).find(k=>/^pwv2:.+:store$/.test(k)))") or '{}')
   ok('Import: rejects junk keys (__proto__/constructor/unknown ids)',not any(k in after for k in ('__proto__','constructor','zzz')),[k for k in after])
   ok('Import: future-dated delete cannot permanently kill an entry',not (after.get(eid,{}).get('t',0)>4e12),after.get(eid))
   ok('No prototype pollution',pg.evaluate("({}).polluted===undefined"))
@@ -44,20 +44,20 @@ with sync_playwright() as p:
   pg.set_input_files('#impFile','/tmp/big.json');W(1500)
   ok('Import: oversized file refused',('too large' in pg.inner_text('#bkMsg').lower()),pg.inner_text('#bkMsg'))
   # fake master-password rotation pushed through the repository by token thief
-  pg.evaluate("localStorage.removeItem('pwvault-store-v1');localStorage.removeItem('pwvault-sync-v1')");pg.reload();W(500)
-  pg.fill('#mp','mango river laptop');pg.fill('#mp2','mango river laptop');pg.click('#lkGo');W(2500)
+  pg.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('pwv2:')).forEach(k=>localStorage.removeItem(k))");pg.reload();W(500)
+  pg.fill('#acct','andrew');pg.fill('#mp','mango river laptop');pg.fill('#mp2','mango river laptop');pg.click('#lkGo');W(2500)
   pg.click('#addBtn');pg.fill('#fSite','bank');pg.fill('#fPw','RealSecret1!');pg.click('#fSave');W(400)
   pg.click('#t-sync');pg.fill('#tok',TOK);pg.click('#ghConnect');W(2000)
-  real=json.loads(pg.evaluate("localStorage.getItem('pwvault-store-v1')"))
+  real=json.loads(pg.evaluate("localStorage.getItem(Object.keys(localStorage).find(k=>/^pwv2:.+:store$/.test(k)))"))
   gs={'store':remote()}
   gs['store']={'vault':{'salt':'QUJDREVGR0hJSktMTU5PUA','iter':600000,'check':'AAAA','created':1,'t':9e15,'prev':real['vault']['salt']}}
   put_remote(gs['store'])
   pg.click('#syncNow');W(2000)
-  now=json.loads(pg.evaluate("localStorage.getItem('pwvault-store-v1')"))
+  now=json.loads(pg.evaluate("localStorage.getItem(Object.keys(localStorage).find(k=>/^pwv2:.+:store$/.test(k)))"))
   ok('Fake "password changed" from GitHub cannot replace local vault',now.get('vault',{}).get('salt')==real['vault']['salt'] and any(k.startswith('e-') for k in now),'local vault replaced by attacker data' if now.get('vault',{}).get('salt')!=real['vault']['salt'] else 'kept')
   # still able to unlock own vault afterwards
   if pg.is_visible('#lockScr'):
-    pg.fill('#mp','mango river laptop');pg.click('#lkGo');W(2500)
+    pg.fill('#acct','andrew');pg.fill('#mp','mango river laptop');pg.click('#lkGo');W(2500)
   ok('Owner can still open their own vault after the attack',pg.is_visible('#vault') and 'bank' in pg.inner_text('#list'))
   # leaving the app locks it, clipboard kept for pasting
   pg.click('#list button[aria-label="Copy password"] >> nth=0');W(300)
@@ -65,7 +65,7 @@ with sync_playwright() as p:
   ok('Leaving the app locks the vault',pg.is_visible('#lockScr') and not pg.is_visible('#vault'))
   ok('Copied password still pasteable after leaving',pg.evaluate('navigator.clipboard.readText()')=='RealSecret1!')
   pg.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});document.dispatchEvent(new Event('visibilitychange'))")
-  pg.fill('#mp','mango river laptop');pg.click('#lkGo');W(2500)
+  pg.fill('#acct','andrew');pg.fill('#mp','mango river laptop');pg.click('#lkGo');W(2500)
   # token handling
   reqs=[];c.on('request',lambda r:reqs.append((r.url,r.headers.get('authorization'))))
   pg.click('#t-sync');pg.click('#syncNow') if pg.is_visible('#syncNow') else None;W(1500)

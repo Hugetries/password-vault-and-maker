@@ -22,9 +22,11 @@ with sync_playwright() as p:
     if init:c.add_init_script(init)
     pg=c.new_page();pg.on('pageerror',lambda e:errs.append(str(e)));pg.goto(URL);pg.wait_for_timeout(500);return pg
   # device A had the old gist sync set up
-  A=dev("if(!sessionStorage.getItem('x')){sessionStorage.setItem('x',1);localStorage.setItem('pwvault-sync-v1',JSON.stringify({gist:'abc123',tok:'x',salt:'y'}))}");W=A.wait_for_timeout
-  A.fill('#mp','mango river laptop');A.fill('#mp2','mango river laptop');A.click('#lkGo');W(2500)
+  A=dev();W=A.wait_for_timeout
+  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#mp2','mango river laptop');A.click('#lkGo');W(2500)
   A.click('#addBtn');A.fill('#fSite','bank');A.fill('#fPw','B@nk1234');A.click('#fSave');W(300)
+  # pretend this account used the old secret-gist sync
+  A.evaluate("localStorage.setItem(Object.keys(localStorage).find(k=>/^pwv2:.+:store$/.test(k)).replace(':store',':sync'),JSON.stringify({gist:'abc123',tok:'x',salt:'y'}))")
   A.click('#t-sync');W(300)
   ok('Old gist users see a delete-your-gist notice',A.is_visible('#oldGist') and A.get_attribute('#oldGistLink','href')=='https://gist.github.com/abc123')
   ok('Old gist setup is not treated as connected',A.is_visible('#ghSetup'))
@@ -50,8 +52,8 @@ with sync_playwright() as p:
   S['conflict_once']=True;A.click('#t-vault');A.click('#addBtn');A.fill('#fSite','conflict-entry');A.fill('#fPw','c0nfl!ct');A.click('#fSave');W(3500)
   st=remote();ok('Conflict (409) retried and saved',len([k for k in st if k.startswith('e-') and not st[k].get('del')])==3 and A.inner_text('#syncTxt')=='Synced',A.inner_text('#syncTxt'))
   # new device downloads from the repo
-  B=dev();B.click('#moreOpts');B.click('#ghFirst');B.fill('#tok1',TOK);B.click('#tok1Go');W(1500)
-  B.fill('#mp','mango river laptop');B.click('#lkGo');W(3000)
+  B=dev();B.click('#moreOpts');B.click('#ghFirst');B.fill('#tok1',TOK);B.fill('#acct','andrew');B.click('#tok1Go');W(1500)
+  B.fill('#acct','andrew');B.fill('#mp','mango river laptop');B.click('#lkGo');W(3000)
   ok('New device downloads from private repo',B.inner_text('#count')=='3 saved',B.inner_text('#count'))
   # protected master password change
   A.click('#t-sync');A.click('#tfaStart');W(300);T=pyotp.TOTP(A.inner_text('#tfaKey').replace(' ',''));A.fill('#tfaCode',fresh(T));A.click('#tfaConfirm');W(1000);A.click('#recDone');W(300)
@@ -61,11 +63,11 @@ with sync_playwright() as p:
   A.fill('#cpCode','123456');A.click('#cpGo');W(3000)
   ok('Change refused with wrong code, nothing changed','Wrong authenticator code' in A.inner_text('#cpErr'),A.inner_text('#cpErr'))
   A.click('#lockBtn');ok('Change master password hidden while locked',not A.is_visible('#secCard'))
-  A.fill('#mp','mango river laptop');A.fill('#code',fresh(T));A.click('#lkGo');W(3000)
+  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code',fresh(T));A.click('#lkGo');W(3000)
   ok('Old password still works after refused change',A.is_visible('#vault'))
   A.click('#t-sync');A.fill('#cpOld','mango river laptop');A.fill('#cpNew','purple ocean bicycle 42');A.fill('#cpNew2','purple ocean bicycle 42');A.fill('#cpCode',fresh(T));A.click('#cpGo');W(6000)
   ok('Change works with password + code',A.inner_text('#cpErr')=='' ,A.inner_text('#cpErr'))
-  A.click('#lockBtn');A.fill('#mp','purple ocean bicycle 42');A.fill('#code',fresh(T));A.click('#lkGo');W(3000);ok('New master password accepted',A.is_visible('#vault'))
+  A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','purple ocean bicycle 42');A.fill('#code',fresh(T));A.click('#lkGo');W(3000);ok('New master password accepted',A.is_visible('#vault'))
   ok('No page errors',not errs,errs)
   b.close()
 srv.shutdown()

@@ -8,6 +8,7 @@ An encrypted password manager that runs in your browser and installs like an app
 
 | | |
 |---|---|
+| **Accounts** | Sign in with a **username and password**. Several people can each have their own vault on one device; the app never shows which usernames exist. |
 | **Vault** | Save a site, username, password and note for each account, so you always know which account a password is for. Search, copy, show, edit and delete. |
 | **Make password** | Built into **Add password**: an easy plain text (like `gmail andrew`) plus your saved key always gives the same strong password. Entries made this way are tagged **Made from key**. |
 | **Two-step login** | Optional. After the master password, enter a 6-digit code from Google Authenticator or another authenticator app. Comes with 8 one-time recovery codes. |
@@ -18,7 +19,8 @@ An encrypted password manager that runs in your browser and installs like an app
 ## Getting started
 
 1. Open the link above in **Chrome** and tap **Install app**. If that button doesn't show, use **⋮ → Add to Home screen**. On Windows, use Chrome or Edge and click the install icon in the address bar.
-2. **Create your vault** with a master password of at least 12 characters. A phrase of 4 or more random words works well. **There is no reset**: if you forget it, nobody can open the vault.
+2. **Create account**: pick a username and a master password of at least 12 characters. A phrase of 4 or more random words works well. You need **both** to sign in, and **there is no reset**: if you forget either, nobody can open the vault.
+   *Updating from an earlier version?* Sign in with any username you like and your existing password. That username becomes your account.
 3. Add your passwords with **Add password**, or tap **Generate** for a strong random one.
 
 ### Make password
@@ -30,7 +32,7 @@ An encrypted password manager that runs in your browser and installs like an app
 1. [Create a repository](https://github.com/new?name=vault-data&visibility=private) named **vault-data** and choose **Private**.
 2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new): pick an expiry, choose **Only select repositories → vault-data**, and set **Repository permissions → Contents → Read and write**.
 3. **First device:** unlock → **Sync & security** tab → paste the token → **Connect and sync**.
-4. **Other device:** on the **Create your vault** screen tap **Other options → Sync from GitHub**, paste the same token, then unlock with your master password.
+4. **Other device:** on **Create account**, type the **same username**, tap **Other options → Sync from GitHub**, paste the same token, then sign in with your password.
 
 The app refuses to sync to a public repository and stops uploading if the repository is ever made public. If you used the older secret-gist sync, the app shows a link so you can delete the old gist.
 
@@ -48,12 +50,13 @@ Unlock → **Sync & security** tab → **Turn on two-step login**. Then scan the
 | Tamper-proof records | Each record is bound to its own id and timestamp. An old copy, a copy moved to another entry, or a delete that wasn't made with your key is rejected, even if it comes from your own GitHub gist. |
 | No outside code | A strict Content-Security-Policy and self-hosted fonts mean the app talks only to GitHub's API. It won't run inside another site's frame (clickjacking protection). |
 | Two-step login | TOTP (RFC 6238). Each code works only once, and recovery codes are single-use. |
-| Plain sign-in screen | When locked, the app shows only **Sign in** with a password box (plus a verification-code box if two-step login is on). Every failure says just *Sign-in failed*, never whether the password or the code was wrong, and the screen doesn't mention GitHub, backups or how the vault works. Anything typed is cleared if you leave the app. |
+| Accounts | Each account's data is stored under a hashed name, so the device never lists usernames. New accounts mix the username into the encryption key, so a copy of the data also needs the username. An unknown username takes as long to reject as a wrong password. |
+| Plain sign-in screen | When locked, the app shows only **Sign in** (username, password and verification code). Every failure says just *Sign-in failed*, never whether the username, password or code was wrong, and the screen doesn't mention GitHub, backups or how the vault works. Anything typed is cleared if you leave the app. |
 | Settings only inside the vault | **Sync & security** (sync, backup, two-step login, master password, wipe) only appears after you sign in. |
 | Changing the master password | Only inside the unlocked vault, and it needs the current master password **plus** your authenticator code when two-step login is on. |
 | Wrong guesses | After 3 wrong master passwords or codes, you wait 5 s, then longer each time, up to 5 minutes. |
 | Less exposure | Locks **as soon as you leave the app** and after 5 minutes without use. Shown passwords hide after 20 s and the clipboard clears 30 s after a copy. |
-| Your devices | Master and entry passwords are never offered to the browser's password saver. **Wipe this device** removes everything from one device. |
+| Your devices | Master and entry passwords are never offered to the browser's password saver. **Remove this account from this device** deletes one account and leaves the others. |
 
 Two rounds of VAPT found 10 weaknesses, and all are fixed. The details are in [SECURITY-REPORT.md](SECURITY-REPORT.md).
 
@@ -64,17 +67,18 @@ Two rounds of VAPT found 10 weaknesses, and all are fixed. The details are in [S
 
 ## Tests
 
-145 automated checks in [`tests/`](tests/), run with Playwright against a mocked GitHub API:
+169 automated checks in [`tests/`](tests/), run with Playwright against a mocked GitHub API:
 
 | Suite | Checks | What it covers |
 |---|---|---|
 | `qa.py` | 48 | Everyday use on two devices: vault, make password, sync, backup, lock, master password change, wipe |
+| `accounts.py` | 22 | Accounts: separate vaults, no username leaks, same error and timing for unknown usernames, username bound into the key, per-account sync, removing one account |
 | `make_in_vault.py` | 22 | Make password inside Add/Edit, site + username, Made-from-key tag, settings only inside the unlocked vault, phone layout |
 | `repo_sync.py` | 21 | Private repository sync: public repos refused, conflicts, new device, old-gist notice, protected master password change |
 | `twostep.py` | 26 | Two-step login (codes checked against pyotp, QR code decoded with OpenCV) |
 | `vapt.py` | 13 | Round 1 attacks: XSS, clickjacking, malicious backups, fake password change, token leaks |
 | `vapt_round2.py` | 6 | Round 2 attacks: rollback, record swap, unsigned delete, recovery-code replay, 2FA-off replay, code reuse |
-| `upgrade_from_previous.py` | 9 | A vault made with an earlier version still opens and upgrades safely |
+| `upgrade_from_previous.py` | 11 | A vault made with an earlier version opens, becomes an account on first sign-in, and upgrades safely |
 
 ## Files
 
