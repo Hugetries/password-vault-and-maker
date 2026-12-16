@@ -14,6 +14,15 @@ Encrypted password vault and password maker. Each password gets its own AES-256 
 - **Encrypted backup** – export a file and restore it on another device. It only opens with your master password.
 - **Installable and offline** – a Progressive Web App with a service worker.
 
+## Security
+
+- **Encryption:** each password has its own random AES-256-GCM key; every key (and the site, username and note) is encrypted with a key derived from the master password using PBKDF2-SHA256 with 600,000 rounds.
+- **Strict Content-Security-Policy:** only the app's own scripts run, and it talks to nothing except GitHub's API. Fonts are self-hosted, so there are no third-party requests.
+- **Master password rules:** at least 12 characters with a strength check. It can be changed later; synced devices are told to unlock with the new one.
+- **Slow-down on wrong guesses:** after 3 wrong master passwords the app makes you wait, doubling each time up to 5 minutes. (The real protection is the 600,000-round key derivation.)
+- **Less exposure:** auto-lock after 5 minutes (1 minute in the background), shown passwords hide after 20 seconds, copied passwords are cleared from the clipboard after 30 seconds.
+- **Wipe this device:** removes the vault and sync settings from one device without touching GitHub or your other devices.
+
 ## How data is stored
 
 Your vault is kept in the browser's local storage on each device. Only encrypted data is stored; sites, usernames, notes and passwords are never saved in plain text. If you turn on sync, the same encrypted data is copied to a secret gist on your GitHub account, and nothing is sent anywhere else.
@@ -37,7 +46,9 @@ There is **no master password reset**. If you forget it, the vault cannot be ope
 
 | File | Purpose |
 |---|---|
-| `index.html` | The whole app (HTML, CSS, JavaScript, Web Crypto API) |
+| `index.html` | Page layout and styles |
+| `app.js` | All app logic (Web Crypto API, sync, backup) |
+| `fonts/` | Self-hosted Manrope and JetBrains Mono (SIL Open Font License) |
 | `manifest.json` | App name, icons and colours for installing |
 | `sw.js` | Service worker for offline use |
 | `icon-192.png`, `icon-512.png` | App icons |

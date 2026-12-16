@@ -1,0 +1,403 @@
+{
+const $=id=>document.getElementById(id);
+const te=new TextEncoder(),td=new TextDecoder();
+const FAIL='pwvault-fail-v1',ITER=600000,CHECK='vault-ok-v1',LOCK_MS=5*60*1000,STORE='pwvault-store-v1',SYNC='pwvault-sync-v1',GFILE='password-vault.json';
+const b64=u=>{let s='';for(const b of u)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const unb64=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+const aesKey=(raw,use)=>crypto.subtle.importKey('raw',raw,'AES-GCM',false,use);
+async function encB(key,bytes){const iv=rnd(12);const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes));const a=new Uint8Array(12+ct.length);a.set(iv);a.set(ct,12);return b64(a)}
+async function decB(key,s){const a=unb64(s);return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:a.slice(0,12)},key,a.slice(12)))}
+async function deriveVault(pw,salt,iter){
+  const k=await crypto.subtle.importKey('raw',te.encode(pw),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:unb64(salt),iterations:iter},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+const SETS=['abcdefghijkmnpqrstuvwxyz','ABCDEFGHJKLMNPQRSTUVWXYZ','23456789','!@#$%^&*-_=+?'];
+function pick(bytes,L){const all=SETS.join('');let i=0;
+  while(i<bytes.length){let o='';while(o.length<L&&i<bytes.length){const x=bytes[i++];if(x<256-256%all.length)o+=all[x%all.length]}
+    if(o.length===L&&SETS.every(c=>[...o].some(ch=>c.includes(ch))))return o}return null}
+function genPw(L=20){for(;;){const r=pick(rnd(512),L);if(r)return r}}
+const ICON={copy:'<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',eyeoff:'<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',key:'<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3M15 8l2 2"/>',edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>',trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'};
+const svg=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+let toastT;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),1800)}
+let clipT=null;
+function clearClip(){clearTimeout(clipT);if(clipT){clipT=null;try{navigator.clipboard.writeText('').catch(()=>{})}catch(e){}}}
+async function copy(text,what){
+  try{await navigator.clipboard.writeText(text)}catch(e){toast('Copy failed');return}
+  if(what==='Username'){toast('Username copied');return}
+  clearTimeout(clipT);clipT=setTimeout(clearClip,30000);toast(what+' copied · clears in 30s');
+}
+const toggle=(inp,btn)=>{$(btn).onclick=()=>{const i=$(inp),s=i.type==='password';i.type=s?'text':'password';$(btn).textContent=s?'Hide':'Show'}};
+toggle('mp','mpShow');toggle('fPw','fPwShow');toggle('plain','plainShow');toggle('mkKey','mkKeyShow');
+
+// master password strength
+const WEAK=['password','123456','qwerty','abc123','iloveyou','admin','welcome','letmein','andrew','malaysia','111111','000000'];
+function strength(pw){
+  let pool=0;if(/[a-z]/.test(pw))pool+=26;if(/[A-Z]/.test(pw))pool+=26;if(/\d/.test(pw))pool+=10;if(/[^a-zA-Z\d]/.test(pw))pool+=33;
+  let bits=pw.length*Math.log2(pool||1)*Math.min(1,new Set(pw).size/Math.max(4,pw.length*0.5));
+  const low=pw.toLowerCase();if(WEAK.some(w=>low.includes(w)))bits*=0.6;if(/(.)\1{3,}/.test(pw))bits*=0.6;
+  return Math.round(bits);
+}
+function showStr(pw,bar,txt){
+  const b=strength(pw),lv=b<45?['Weak','var(--bad)',25]:b<60?['Okay','#e0a800',50]:b<80?['Good','#6fbf3a',75]:['Strong','var(--good)',100];
+  $(bar).style.width=pw?lv[2]+'%':'0';$(bar).style.background=lv[1];$(txt).textContent=pw?lv[0]+' · about '+b+' bits':'';return b;
+}
+$('mp').addEventListener('input',()=>{if(!meta)showStr($('mp').value,'sBar','sTxt')});
+$('cpNew').addEventListener('input',()=>showStr($('cpNew').value,'cBar','cTxt'));
+
+// tabs
+function tab(t){['vault','make','sync'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k===t);$('v-'+k).hidden=k!==t})}
+$('t-vault').onclick=()=>tab('vault');$('t-make').onclick=()=>tab('make');$('t-sync').onclick=()=>tab('sync');
+
+// ---------- local store (with delete markers so sync can spread deletions) ----------
+const readJ=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+let store=readJ(STORE,{}),meta=null,vk=null,docs=[],keyDoc=null,savedKey=null;
+let dec=new Map(),open=new Set(),details=new Set(),editId=null,armed=null,lockT=null,keyArm=false;
+function save(fromSync){localStorage.setItem(STORE,JSON.stringify(store));refresh();if(!fromSync)queueSync()}
+function setDoc(id,d){store[id]=d;save()}
+function delDoc(id){store[id]={del:true,t:Date.now()};save()}
+function refresh(){
+  meta=store.vault||null;
+  docs=Object.entries(store).filter(([id,d])=>id!=='vault'&&id!=='mkkey'&&!d.del).map(([id,data])=>({id,data}));
+  keyDoc=store.mkkey&&!store.mkkey.del?store.mkkey:null;
+  if(vk){decryptAll().then(()=>{loadKey();render()})}else showLock();
+}
+addEventListener('storage',e=>{if(e.key===STORE){store=readJ(STORE,{});refresh()}});
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+
+// ---------- lock screen ----------
+function showLock(){
+  $('lockScr').hidden=false;$('vault').hidden=true;$('lockBtn').hidden=true;$('lkForm').hidden=false;
+  const setup=!meta;
+  $('lkTitle').textContent=setup?'Create your vault':'Vault locked';
+  $('lkText').textContent=setup?'Choose a master password. It locks every password and key you save.':'Enter your master password to open your passwords.';
+  $('mp2Wrap').hidden=!setup;$('strWrap').hidden=!setup;$('setupNotes').hidden=!setup;$('setupAlt').hidden=!setup;$('lkGo').textContent=setup?'Create vault':'Unlock';
+  syncUI();
+}
+function lock(){
+  clearClip();vk=null;token=null;savedKey=null;dec.clear();open.clear();details.clear();editId=null;armed=null;closeForm();
+  ['mp','mp2','fPw','fSite','fUser','fNote','q','mkKey','plain','tok','cpOld','cpNew','cpNew2','wipeTxt'].forEach(i=>$(i).value='');
+  $('outPw').textContent='—';$('bar').style.width='0';$('list').replaceChildren();keyNote();tab('vault');showLock();
+}
+$('lockBtn').onclick=lock;
+function bump(){if(!vk)return;clearTimeout(lockT);lockT=setTimeout(lock,LOCK_MS)}
+['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump,{passive:true}));
+document.addEventListener('visibilitychange',()=>{if(!vk)return;if(document.hidden){clearTimeout(lockT);lockT=setTimeout(lock,60000)}else{bump();queueSync(300)}});
+
+$('lkForm').onsubmit=async e=>{
+  e.preventDefault();$('lkErr').textContent='';
+  const pw=$('mp').value;if(!pw){$('lkErr').textContent='Type your master password';return}
+  const fl=readJ(FAIL,{n:0,until:0});
+  if(meta&&Date.now()<fl.until){$('lkErr').textContent=`Too many wrong tries. Wait ${Math.ceil((fl.until-Date.now())/1000)} seconds.`;return}
+  $('lkGo').disabled=true;const was=$('lkGo').textContent;$('lkGo').textContent='Unlocking…';
+  try{
+    if(!meta){
+      if(pw.length<12)throw new Error('Use at least 12 characters');
+      if(strength(pw)<45)throw new Error('Too easy to guess. Add more words or mix in numbers and symbols.');
+      if(pw!==$('mp2').value)throw new Error("The two passwords don't match");
+      const salt=b64(rnd(16)),k=await deriveVault(pw,salt,ITER);
+      vk=k;store.vault={salt,iter:ITER,check:await encB(k,te.encode(CHECK)),created:Date.now(),t:Date.now()};save();
+    }else{
+      const k=await deriveVault(pw,meta.salt,meta.iter);
+      try{if(td.decode(await decB(k,meta.check))!==CHECK)throw 0}catch(x){
+        fl.n++;if(fl.n>=3)fl.until=Date.now()+Math.min(300000,5000*2**(fl.n-3));localStorage.setItem(FAIL,JSON.stringify(fl));
+        throw new Error(fl.n>=3?`Wrong master password. Wait ${Math.ceil((fl.until-Date.now())/1000)} seconds before trying again.`:'Wrong master password');
+      }
+      localStorage.removeItem(FAIL);vk=k;
+    }
+    $('mp').value='';$('mp2').value='';
+    await decryptAll();loadKey();showVault();bump();await loadToken();
+  }catch(x){$('lkErr').textContent=x.message||'Something went wrong. Try again.'}
+  finally{$('lkGo').disabled=false;$('lkGo').textContent=was}
+};
+
+// ---------- vault ----------
+async function decryptAll(){
+  for(const d of docs){
+    const c=dec.get(d.id);if(c&&c.raw===d.data)continue;
+    try{dec.set(d.id,{raw:d.data,...JSON.parse(td.decode(await decB(vk,d.data.m)))})}
+    catch(e){dec.set(d.id,{raw:d.data,site:'(could not decrypt)',user:'',note:'',k:null})}
+  }
+  for(const id of [...dec.keys()])if(!docs.some(d=>d.id===id))dec.delete(id);
+}
+function showVault(){$('lockScr').hidden=true;$('vault').hidden=false;$('lockBtn').hidden=false;render();syncUI()}
+const COLORS=['#ffd84a','#7cc4ff','#8de0a6','#ffb38a','#c9b6ff','#ff9db5','#7fe0d4'];
+const colorOf=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return COLORS[h%COLORS.length]};
+const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
+function ab(icon,label,cls,fn,showLabel){const b=el('button','btn '+(showLabel?'':'ib ')+(cls||''));b.type='button';b.innerHTML=svg(icon);if(showLabel)b.append(label);b.title=label;b.setAttribute('aria-label',label);b.onclick=fn;return b}
+async function plainOf(id){const d=dec.get(id);return td.decode(await decB(await aesKey(unb64(d.k),['decrypt']),d.raw.p))}
+
+function render(){
+  if(!vk)return;
+  const q=$('q').value.trim().toLowerCase();
+  const rows=docs.map(d=>({id:d.id,...dec.get(d.id)})).filter(r=>r.site!=null)
+    .filter(r=>!q||(r.site+' '+r.user).toLowerCase().includes(q)).sort((a,b)=>a.site.localeCompare(b.site));
+  $('count').textContent=docs.length?(q?`${rows.length} of ${docs.length}`:`${docs.length} saved`):'';
+  const list=$('list');list.replaceChildren();
+  if(!docs.length||!rows.length){
+    const e=el('div','empty');e.innerHTML=`<div class="art">${svg(docs.length?'eye':'key')}</div>`;
+    e.append(el('h3','',docs.length?'Nothing matches':'Your vault is empty'),el('div','',docs.length?'Try another search.':'Tap "Add password" to save your first one.'));
+    list.append(e);return;
+  }
+  for(const r of rows){
+    const it=el('article','card item'),top=el('div','top');
+    const av=el('div','av',(r.site.replace(/^https?:\/\/(www\.)?/,'')[0]||'?').toUpperCase());av.style.background=colorOf(r.site);
+    const nm=el('div','nm');nm.append(el('b','',r.site),el('span','',r.user||'No username'));top.append(av,nm);it.append(top);
+    const acts=el('div','acts');
+    const cp=ab('copy','Copy password','pri grow',async()=>copy(await plainOf(r.id),'Password'),true);acts.append(cp);
+    if(r.user)acts.append(ab('user','Copy username','',()=>copy(r.user,'Username')));
+    acts.append(ab(open.has(r.id)?'eyeoff':'eye',open.has(r.id)?'Hide password':'Show password','',()=>{if(open.has(r.id))open.delete(r.id);else{open.add(r.id);setTimeout(()=>{if(open.delete(r.id))render()},20000)}render()}));
+    acts.append(ab('key',details.has(r.id)?'Hide keys':'Show keys','',()=>{details.has(r.id)?details.delete(r.id):details.add(r.id);render()}));
+    acts.append(ab('edit','Edit','',()=>openForm(r.id)));
+    const del=ab('trash',armed===r.id?'Tap again to delete':'Delete','bad'+(armed===r.id?' cf':''),()=>{
+      if(armed!==r.id){armed=r.id;render();setTimeout(()=>{if(armed===r.id){armed=null;render()}},4000);return}
+      armed=null;delDoc(r.id);toast('Deleted');
+    },armed===r.id);
+    acts.append(del);it.append(acts);
+    if(open.has(r.id)){const p=el('div','reveal mono','…');it.append(p);plainOf(r.id).then(t=>p.textContent=t).catch(()=>p.textContent='Could not decrypt')}
+    if(r.note)it.append(el('div','note',r.note));
+    if(details.has(r.id)&&r.k){const dt=el('div','det');dt.append(el('b','','Encrypted password'),el('div','mono','enc1.'+r.raw.p),el('b','','Its own key (locked by your master password)'),el('div','mono','key1.'+r.k));it.append(dt)}
+    list.append(it);
+  }
+}
+$('q').addEventListener('input',render);
+
+// add / edit sheet
+function openForm(id){
+  editId=id;$('ov').hidden=false;$('fErr').textContent='';$('fPw').type='password';$('fPwShow').textContent='Show';
+  if(id){const d=dec.get(id);$('fTitle').textContent='Edit password';$('fSite').value=d.site;$('fUser').value=d.user||'';$('fNote').value=d.note||'';$('fPw').value='';plainOf(id).then(t=>{if(editId===id)$('fPw').value=t})}
+  else{$('fTitle').textContent='Add password';['fSite','fUser','fNote','fPw'].forEach(i=>$(i).value='')}
+  setTimeout(()=>$('fSite').focus(),30);
+}
+function closeForm(){$('ov').hidden=true;editId=null;$('fPw').value=''}
+$('addBtn').onclick=()=>openForm(null);
+$('fCancel').onclick=closeForm;
+$('ov').addEventListener('click',e=>{if(e.target===$('ov'))closeForm()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)closeForm()});
+$('fGen').onclick=()=>{$('fPw').value=genPw();$('fPw').type='text';$('fPwShow').textContent='Hide'};
+$('form').onsubmit=async e=>{
+  e.preventDefault();$('fErr').textContent='';
+  const site=$('fSite').value.trim(),user=$('fUser').value.trim(),note=$('fNote').value.trim(),pw=$('fPw').value;
+  if(!site||!pw){$('fErr').textContent='Site and password are needed';return}
+  $('fSave').disabled=true;
+  try{
+    const raw=rnd(32),k=await aesKey(raw,['encrypt']);
+    const p=await encB(k,te.encode(pw)),m=await encB(vk,te.encode(JSON.stringify({site,user,note,k:b64(raw)})));
+    const id=editId||'e-'+b64(rnd(9));const wasEdit=!!editId;
+    closeForm();setDoc(id,{p,m,t:Date.now()});toast(wasEdit?'Saved changes':'Password saved');
+  }catch(x){$('fErr').textContent='Could not save. Try again.'}
+  finally{$('fSave').disabled=false}
+};
+
+// ---------- make password ----------
+async function makePw(plain,key,L){
+  const k=await crypto.subtle.importKey('raw',te.encode(plain),'PBKDF2',false,['deriveBits']);
+  return pick(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:te.encode('mkpw-v1|'+key),iterations:200000},k,4096)),L);
+}
+let mkJob=0,mkT;
+function remake(){
+  clearTimeout(mkT);const my=++mkJob,p=$('plain').value,k=$('mkKey').value.trim(),L=+$('len').value;
+  if(!p||!k){$('outPw').textContent='—';$('bar').style.width='0';return}
+  $('outPw').textContent='Working…';
+  mkT=setTimeout(async()=>{const r=await makePw(p,k,L);if(my!==mkJob)return;$('outPw').textContent=r||'Try a longer length';$('bar').style.width=Math.min(100,L*6.3/1.28)+'%'},250);
+}
+['plain','mkKey'].forEach(i=>$(i).addEventListener('input',remake));
+$('len').addEventListener('input',()=>{$('lenV').textContent=$('len').value;remake()});
+function keyNote(){
+  const n=$('keyNote');n.className='keyst';n.replaceChildren();
+  if(!vk){n.append('Vault locked. Unlock it to fill in your saved key. ');const g=el('button','btn ghost','Go to vault');g.type='button';g.style.minHeight='36px';g.onclick=()=>tab('vault');n.append(g)}
+  else if(savedKey){n.classList.add('ok');n.textContent='✓ Your saved key is filled in'}
+  else n.textContent='No key yet. Press Generate new key to make your first one.';
+}
+async function loadKey(){
+  if(!vk)return;
+  if(keyDoc){try{savedKey=td.decode(await decB(vk,keyDoc.m))}catch(e){savedKey=null}}else savedKey=null;
+  if(savedKey&&$('mkKey').value!==savedKey&&!$('mkKey').matches(':focus')){$('mkKey').value=savedKey;remake()}
+  keyNote();
+}
+$('newKey').onclick=async()=>{
+  if(!vk){keyNote();toast('Unlock your vault first');return}
+  if(savedKey&&!keyArm){keyArm=true;$('newKey').textContent='Replace key? Tap again';$('newKey').classList.add('cf');setTimeout(()=>{keyArm=false;$('newKey').textContent='Generate new key';$('newKey').classList.remove('cf')},5000);return}
+  keyArm=false;$('newKey').textContent='Generate new key';$('newKey').classList.remove('cf');
+  const k='key1.'+b64(rnd(32));savedKey=k;$('mkKey').value=k;setDoc('mkkey',{m:await encB(vk,te.encode(k)),t:Date.now()});remake();keyNote();toast('New key saved');
+};
+$('copyKey').onclick=()=>{const k=$('mkKey').value.trim();if(k)copy(k,'Key')};
+$('copyOut').onclick=()=>{const t=$('outPw').textContent;if(t&&t!=='—'&&t!=='Working…')copy(t,'Password')};
+$('toVault').onclick=()=>{
+  const pw=$('outPw').textContent;if(!pw||pw==='—'||pw==='Working…')return;
+  if(!vk){toast('Unlock your vault first');tab('vault');return}
+  tab('vault');openForm(null);$('fPw').value=pw;$('fNote').value='Made with Make password';
+};
+
+// ---------- GitHub gist sync ----------
+let token=null,syncing=false,again=false,syncQ,lastOk=0,syncState={s:'off',t:'Not connected'};
+const cfg=()=>readJ(SYNC,{});const setCfg=c=>localStorage.setItem(SYNC,JSON.stringify(c));
+async function gh(path,opt={},tk=token){
+  const r=await fetch('https://api.github.com'+path,{...opt,headers:{Authorization:'Bearer '+tk,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
+  if(r.status===401)throw Object.assign(new Error('Your GitHub token is wrong or has expired.'),{auth:true});
+  if(r.status===404)return null;
+  if(!r.ok)throw new Error('GitHub error '+r.status);
+  return r.json();
+}
+async function findGist(tk){
+  const id=cfg().gist;
+  if(id){const g=await gh('/gists/'+id,{},tk);if(g&&g.files[GFILE])return g}
+  for(let page=1;page<=5;page++){
+    const l=await gh('/gists?per_page=100&page='+page,{},tk);if(!l||!l.length)break;
+    const hit=l.find(g=>g.files&&g.files[GFILE]);if(hit)return gh('/gists/'+hit.id,{},tk);
+    if(l.length<100)break;
+  }
+  return null;
+}
+async function remoteStore(g,tk){
+  const f=g.files[GFILE];let txt=f.content;
+  if(f.truncated){const r=await fetch(f.raw_url);txt=await r.text()}
+  const j=JSON.parse(txt);return j&&j.store||{};
+}
+function merge(a,b){
+  const out={...a};
+  for(const [id,d] of Object.entries(b)){
+    if(id==='vault'){if(!out.vault)out.vault=d;continue}
+    const x=out[id];if(!x||(d.t||0)>(x.t||0))out[id]=d;
+  }
+  return out;
+}
+const live=s=>Object.entries(s).some(([id,d])=>id!=='vault'&&!d.del);
+function setSync(s,t){syncState={s,t};syncUI()}
+function syncUI(){
+  const on=!!cfg().tok;
+  $('syncPill').hidden=!on;$('syncPill').className='pill '+({ok:'ok',busy:'busy',bad:'bad'}[syncState.s]||'');$('syncTxt').textContent=syncState.t;
+  $('ghSetup').hidden=!vk||on;$('ghOn').hidden=!vk||!on;
+  const st=$('ghStat');st.className='stat '+({ok:'ok',busy:'busy',bad:'bad'}[syncState.s]||'');
+  $('ghStatTxt').textContent=!vk?(on?'Sync is set up. Unlock your vault to sync.':'Unlock your vault to set up sync.'):on||syncState.s==='bad'?syncState.t:'Not connected yet.';
+  $('lastSync').textContent=on&&lastOk?'Synced '+new Date(lastOk).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'';
+}
+function queueSync(ms=1500){if(!token)return;clearTimeout(syncQ);syncQ=setTimeout(sync,ms)}
+async function sync(){
+  if(!token||!vk)return;
+  if(syncing){again=true;return}
+  syncing=true;setSync('busy','Syncing…');
+  try{
+    const c=cfg();let g=await findGist(token),rs=g?await remoteStore(g,token):null;
+    let overwrite=false;
+    if(rs&&rs.vault&&store.vault&&rs.vault.salt!==store.vault.salt&&rs.vault.prev===store.vault.salt&&(rs.vault.t||0)>(store.vault.t||0)){
+      const tk=token;store=rs;save(true);setSync('ok','Synced');lock();pendingTok=tk;
+      $('lkErr').textContent='Your master password was changed on another device. Unlock with the new one.';return;
+    }
+    if(rs&&rs.vault&&store.vault&&rs.vault.salt!==store.vault.salt&&store.vault.prev===rs.vault.salt)overwrite=true;
+    else if(rs&&rs.vault&&store.vault&&rs.vault.salt!==store.vault.salt){
+      if(!live(store)){store=rs;save(true);setSync('ok','Synced');lock();toast('Downloaded your vault from GitHub');$('lkErr').textContent='Your vault was downloaded from GitHub. Unlock it with its master password.';return}
+      throw new Error('GitHub has a different vault. Disconnect, or export and clear this one first.');
+    }
+    const merged=rs&&!overwrite?merge(store,rs):store;
+    if(JSON.stringify(merged)!==JSON.stringify(store)){store=merged;save(true)}
+    if(!rs||JSON.stringify(merged)!==JSON.stringify(rs)){
+      const body=JSON.stringify({files:{[GFILE]:{content:JSON.stringify({app:'password-vault',v:1,updated:Date.now(),store:merged})}}});
+      if(g)await gh('/gists/'+g.id,{method:'PATCH',body});
+      else g=await gh('/gists',{method:'POST',body:JSON.stringify({description:'Password vault (encrypted)',public:false,...JSON.parse(body)})});
+    }
+    if(g&&c.gist!==g.id){c.gist=g.id;setCfg(c)}
+    lastOk=Date.now();setSync('ok','Synced');
+  }catch(e){
+    setSync('bad',e.auth?'Token expired':(navigator.onLine===false||e instanceof TypeError)?'Offline':'Sync problem');
+    if(e.message&&!(e instanceof TypeError))toast(e.message);
+  }finally{syncing=false;if(again){again=false;queueSync(500)}}
+}
+setInterval(()=>{if(token&&vk&&!document.hidden)sync()},60000);
+addEventListener('online',()=>queueSync(500));
+async function saveToken(tk){const c=cfg();c.tok=await encB(vk,te.encode(tk));c.salt=store.vault.salt;setCfg(c)}
+async function loadToken(){
+  const c=cfg();if(pendingTok){await saveToken(pendingTok);token=pendingTok;pendingTok=null}
+  else if(c.tok&&c.salt===(meta&&meta.salt)){try{token=td.decode(await decB(vk,c.tok))}catch(e){token=null}}
+  syncUI();if(token)sync();
+}
+$('ghConnect').onclick=async()=>{
+  const tk=$('tok').value.trim();if(!tk){toast('Paste your GitHub token first');return}
+  $('ghConnect').disabled=true;setSync('busy','Checking token…');
+  try{const u=await gh('/user',{},tk);if(!u)throw new Error('Token not accepted');await saveToken(tk);token=tk;$('tok').value='';toast('Connected as '+u.login);await sync()}
+  catch(e){setSync('bad',e.auth?'Token not accepted':'Could not reach GitHub');toast(e.auth?'GitHub did not accept that token':'Could not reach GitHub. Check your connection.')}
+  finally{$('ghConnect').disabled=false;syncUI()}
+};
+$('syncNow').onclick=()=>sync();
+let offArm=false;
+$('ghOff').onclick=()=>{
+  if(!offArm){offArm=true;$('ghOff').textContent='Tap again to disconnect';setTimeout(()=>{offArm=false;$('ghOff').textContent='Disconnect this device'},4000);return}
+  offArm=false;$('ghOff').textContent='Disconnect this device';localStorage.removeItem(SYNC);token=null;lastOk=0;setSync('off','Not connected');toast('Sync turned off on this device');
+};
+// first-time download on a new device
+let pendingTok=null;
+$('ghFirst').onclick=()=>{$('ghFirstBox').hidden=!$('ghFirstBox').hidden;if(!$('ghFirstBox').hidden)$('tok1').focus()};
+$('tok1Go').onclick=async()=>{
+  const tk=$('tok1').value.trim();if(!tk){$('lkErr').textContent='Paste your GitHub token';return}
+  $('tok1Go').disabled=true;$('lkErr').textContent='';
+  try{
+    const g=await findGist(tk);if(!g)throw new Error('No vault found on that GitHub account yet. Set up sync on your other device first.');
+    const rs=await remoteStore(g,tk);if(!rs.vault)throw new Error('The vault on GitHub is empty.');
+    store=rs;setCfg({gist:g.id});pendingTok=tk;$('tok1').value='';save(true);$('ghFirstBox').hidden=true;
+    $('lkErr').textContent='';toast('Vault downloaded. Unlock it with your master password.');
+  }catch(e){$('lkErr').textContent=e.auth?'GitHub did not accept that token.':(e.message||'Could not reach GitHub.')}
+  finally{$('tok1Go').disabled=false}
+};
+
+// ---------- change master password ----------
+$('cpGo').onclick=async()=>{
+  const err=$('cpErr');err.textContent='';
+  if(!vk){err.textContent='Unlock your vault first.';return}
+  const o=$('cpOld').value,n=$('cpNew').value,n2=$('cpNew2').value;
+  if(!o||!n){err.textContent='Fill in all three boxes.';return}
+  if(n.length<12||strength(n)<45){err.textContent='The new password is too weak. Use at least 12 characters, ideally 4+ random words.';return}
+  if(n!==n2){err.textContent="The new passwords don't match.";return}
+  if(n===o){err.textContent='The new password is the same as the old one.';return}
+  $('cpGo').disabled=true;$('cpGo').textContent='Re-locking…';
+  try{
+    const ok=await deriveVault(o,meta.salt,meta.iter);
+    try{if(td.decode(await decB(ok,meta.check))!==CHECK)throw 0}catch(x){throw new Error('Current master password is wrong.')}
+    if(token)await sync();
+    const salt=b64(rnd(16)),nk=await deriveVault(n,salt,ITER),now=Date.now(),next={};
+    for(const [id,d] of Object.entries(store)){
+      if(id==='vault'||d.del){next[id]=d;continue}
+      next[id]={...d,m:await encB(nk,await decB(vk,d.m)),t:now};
+    }
+    next.vault={salt,iter:ITER,check:await encB(nk,te.encode(CHECK)),created:meta.created,t:now,prev:meta.salt};
+    store=next;vk=nk;dec.clear();
+    if(token)await saveToken(token);
+    save();['cpOld','cpNew','cpNew2'].forEach(i=>$(i).value='');$('cTxt').textContent='';$('cBar').style.width='0';
+    toast('Master password changed');
+  }catch(e){err.textContent=e.message||'Could not change it. Nothing was changed.'}
+  finally{$('cpGo').disabled=false;$('cpGo').textContent='Change master password'}
+};
+// ---------- wipe this device ----------
+$('wipeGo').onclick=()=>{
+  if($('wipeTxt').value.trim()!=='DELETE'){toast('Type DELETE to confirm');return}
+  [STORE,SYNC,FAIL].forEach(k=>localStorage.removeItem(k));store={};lock();refresh();tab('vault');toast('This device was wiped');
+};
+
+// ---------- backup ----------
+$('expBtn').onclick=()=>{
+  const blob=new Blob([JSON.stringify({app:'password-vault',v:1,exported:Date.now(),store},null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  const d=new Date();a.download=`vault-backup-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.json`;
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('Backup saved to Downloads');
+};
+let impArm=null;
+async function doImport(e){
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const j=JSON.parse(await f.text());if(j.app!=='password-vault'||!j.store||!j.store.vault)throw 0;
+    if(meta&&j.store.vault.salt!==meta.salt){
+      if(impArm!==f.name){impArm=f.name;$('bkMsg').textContent="This backup is from a different vault. Importing replaces everything here, and you'll unlock with that backup's master password. Choose the file again to confirm.";return}
+      store=j.store;
+    }else store=merge(store,j.store);
+    impArm=null;$('bkMsg').textContent='';save();lock();tab('vault');toast('Backup imported');$('lkErr').textContent='Backup imported. Unlock with your master password.';
+  }catch(x){const m="That file isn't a vault backup.";$('bkMsg').textContent=m;$('lkErr').textContent=vk?'':m}
+}
+$('impFile').onchange=doImport;$('impFile2').onchange=doImport;
+
+// ---------- install ----------
+let deferred=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('install').hidden=false});
+$('install').onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$('install').hidden=true};
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+keyNote();refresh();
+}
