@@ -107,21 +107,19 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
       <h2 id="lkTitle">Loading your vault…</h2>
       <p id="lkText">One moment.</p>
       <form id="lkForm" hidden>
-        <label class="f">Master password<span class="in"><input id="mp" type="password" autocomplete="off"><button type="button" id="mpShow">Show</button></span></label>
+        <label class="f"><span id="mpLbl">Password</span><span class="in"><input id="mp" type="password" autocomplete="off"><button type="button" id="mpShow">Show</button></span></label>
         <div id="strWrap" hidden class="str"><div class="sbar"><i id="sBar"></i></div><span id="sTxt"></span></div>
         <label class="f" id="mp2Wrap" hidden>Type it again<span class="in"><input id="mp2" type="password" autocomplete="off"></span></label>
         <ul id="setupNotes" hidden><li>Use a long phrase of 4 or more random words (at least 12 characters).</li><li>There is no reset. If you forget it, nobody can open your vault.</li></ul>
+        <div id="codeWrap" hidden style="display:grid;gap:8px">
+          <label class="f"><span id="codeLbl">Verification code</span><span class="in"><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="mono" style="letter-spacing:.2em"></span></label>
+          <button class="btn ghost" type="button" id="useRec" style="justify-self:start;min-height:36px;padding:0 4px;border:0">Use a recovery code</button>
+        </div>
         <div class="err" id="lkErr" role="alert"></div>
-        <button class="btn pri" id="lkGo" type="submit">Unlock</button>
+        <button class="btn pri" id="lkGo" type="submit">Sign in</button>
       </form>
-      <form id="codeForm" hidden>
-        <label class="f"><span id="codeLbl">6-digit code from your authenticator app</span><span class="in"><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="mono" style="font-size:24px;letter-spacing:.3em;text-align:center"></span></label>
-        <div class="err" id="codeErr" role="alert"></div>
-        <button class="btn pri" id="codeGo" type="submit">Verify</button>
-        <div class="altrow"><button class="btn ghost" type="button" id="useRec">Use a recovery code</button><button class="btn ghost" type="button" id="codeBack">Back</button></div>
-      </form>
+      <button class="btn ghost" type="button" id="moreOpts" hidden style="min-height:36px;border:0;color:var(--mut)">Other options</button>
       <div class="alt" id="setupAlt" hidden>
-        <b>Already have a vault on another device?</b>
         <div class="altrow">
           <button class="btn" type="button" id="ghFirst"><svg class="i" viewBox="0 0 24 24"><path d="M9 19c-4 1.5-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6.2 0C6.6 2.8 5.6 3.1 5.6 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4.2 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg>Sync from GitHub</button>
           <label class="btn"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Restore backup file<input id="impFile2" type="file" accept=".json,application/json" hidden></label>

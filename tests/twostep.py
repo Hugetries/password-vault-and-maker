@@ -40,32 +40,35 @@ with sync_playwright() as p:
   A.screenshot(path='t_rec.png',full_page=True)
   A.click('#recDone');W(300);ok('Status On',A.inner_text('#tfaTxt').startswith('On · 8'),A.inner_text('#tfaTxt'))
   st=A.evaluate("localStorage.getItem('pwvault-store-v1')");ok('Secret not stored in plain text',key not in st and not any(r in st for r in recs))
-  # unlock flow
-  A.click('#lockBtn');A.fill('#mp','mango river laptop');A.click('#lkGo');W(2500)
-  ok('After master password: code step, vault still hidden',A.is_visible('#codeForm') and not A.is_visible('#vault'))
+  # sign-in: password and code on one screen, one generic error
+  A.click('#lockBtn');W(200)
+  ok('Sign-in screen asks for password and code together',A.is_visible('#mp') and A.is_visible('#code') and not A.is_visible('#vault') and A.inner_text('#lkTitle')=='Sign in')
+  ok('Sign-in screen does not mention GitHub, vault or two-step',all(w not in A.inner_text('#lockScr').lower() for w in ('github','two-step','master','backup','authenticator')),A.inner_text('#lockScr'))
   A.screenshot(path='t_code.png')
-  A.fill('#code','123456');A.click('#codeGo');W(400);ok('Wrong code refused',not A.is_visible('#vault') and 'Wrong code' in A.inner_text('#codeErr'))
-  A.fill('#code',fresh(totp));A.click('#codeGo');W(1500);ok('Right code unlocks',A.is_visible('#vault'))
-  # recovery code
-  A.click('#lockBtn');A.fill('#mp','mango river laptop');A.click('#lkGo');W(2500)
-  A.click('#useRec');A.fill('#code',recs[0].lower());A.click('#codeGo');W(1500);ok('Recovery code unlocks (any case)',A.is_visible('#vault'))
-  A.click('#lockBtn');A.fill('#mp','mango river laptop');A.click('#lkGo');W(2500)
-  A.click('#useRec');A.fill('#code',recs[0]);A.click('#codeGo');W(600);ok('Recovery code works only once',not A.is_visible('#vault'))
+  A.fill('#mp','mango river laptop');A.click('#lkGo');W(400);ok('Code is required',not A.is_visible('#vault') and 'verification code' in A.inner_text('#lkErr'))
+  A.fill('#mp','mango river laptop');A.fill('#code','123456');A.click('#lkGo');W(3000);e1=A.inner_text('#lkErr')
+  ok('Wrong code refused',not A.is_visible('#vault') and e1.startswith('Sign-in failed'),e1)
+  A.fill('#mp','wrong password here!');A.fill('#code',fresh(totp));A.click('#lkGo');W(3000);e2=A.inner_text('#lkErr')
+  ok('Wrong password gives the same message as a wrong code',e2.startswith('Sign-in failed') and 'password' not in e2.lower() and 'code' not in e2.lower(),e2)
   A.evaluate("localStorage.removeItem('pwvault-fail-v1')")
-  # leaving during code step
+  A.fill('#mp','mango river laptop');A.fill('#code',fresh(totp));A.click('#lkGo');W(3000);ok('Right password + code unlocks',A.is_visible('#vault'))
+  # recovery code
+  A.click('#lockBtn');A.fill('#mp','mango river laptop');A.click('#useRec');A.fill('#code',recs[0].lower());A.click('#lkGo');W(3000);ok('Recovery code unlocks (any case)',A.is_visible('#vault'))
+  A.click('#lockBtn');A.fill('#mp','mango river laptop');A.click('#useRec');A.fill('#code',recs[0]);A.click('#lkGo');W(3000);ok('Recovery code works only once',not A.is_visible('#vault'))
+  A.evaluate("localStorage.removeItem('pwvault-fail-v1')")
+  # leaving the app wipes what was typed on the sign-in screen
+  A.fill('#mp','mango river laptop');A.fill('#code','12')
   A.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))");W(200)
   A.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false})")
-  ok('Leaving during code step goes back to password',A.is_visible('#lkForm') and not A.is_visible('#codeForm'))
-  # code step cannot be skipped by tab switching
-  A.fill('#mp','mango river laptop');A.click('#lkGo');W(2500)
-  ok('Sync & security not reachable while code pending',not A.is_visible('#tabs') and not A.is_visible('#v-sync') and A.input_value('#mkKey')=='')
-  A.fill('#code',fresh(totp));A.click('#codeGo');W(1500)
+  ok('Leaving the app clears the sign-in form',A.input_value('#mp')=='' and A.input_value('#code')=='')
+  ok('Sync & security not reachable before sign-in',not A.is_visible('#tabs') and not A.is_visible('#v-sync') and A.input_value('#mkKey')=='')
+  A.fill('#mp','mango river laptop');A.fill('#code',fresh(totp));A.click('#lkGo');W(3000)
   # sync to B, B must also ask for code
   A.click('#t-sync');A.fill('#tok',TOK);A.click('#ghConnect');W(2000)
-  B=dev({'width':390,'height':844},'dark');B.click('#ghFirst');B.fill('#tok1',TOK);B.click('#tok1Go');W(1500)
-  B.fill('#mp','mango river laptop');B.click('#lkGo');W(2500);ok('Synced device also asks for code',B.is_visible('#codeForm'))
+  B=dev({'width':390,'height':844},'dark');B.click('#moreOpts');B.click('#ghFirst');B.fill('#tok1',TOK);B.click('#tok1Go');W(1500)
+  B.fill('#mp','mango river laptop');B.click('#lkGo');W(400);ok('Synced device also asks for code',B.is_visible('#code') and 'verification code' in B.inner_text('#lkErr'))
   B.screenshot(path='t_code_mobile.png')
-  B.fill('#code',fresh(totp));B.click('#codeGo');W(2500);ok('Synced device unlocks with code',B.is_visible('#vault'))
+  B.fill('#code',fresh(totp));B.click('#lkGo');W(3000);ok('Synced device unlocks with code',B.is_visible('#vault'))
   # attacker removes 2FA via the repository without proof
   gs={'store':remote()}
   gs['store']['totp']={'del':True,'t':int(__import__('time').time()*1000)+1000};put_remote(gs['store'])

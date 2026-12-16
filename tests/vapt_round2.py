@@ -27,7 +27,7 @@ try:
    A=c.new_page();W=A.wait_for_timeout;A.goto(URL);W(500)
    def unlock(code=None):
      A.fill('#mp','mango river laptop');A.click('#lkGo');W(2500)
-     if code is not None and A.is_visible('#codeForm'):A.fill('#code',code);A.click('#codeGo');W(1500)
+     pass
    def sync():A.click('#t-sync');W(200);A.click('#syncNow');W(1800);A.click('#t-vault');W(200)
    A.fill('#mp','mango river laptop');A.fill('#mp2','mango river laptop');A.click('#lkGo');W(2500)
    A.click('#addBtn');A.fill('#fSite','bank');A.fill('#fPw','OldPass#1');A.click('#fSave');W(300)
@@ -52,11 +52,11 @@ try:
    totp_old=remote()['totp']
    A.click('#t-sync');A.fill('#tfaOffCode',fresh(T));A.click('#tfaNewRec');W(1000);A.click('#recDone');W(1500);sync()
    st=remote();st['totp']=dict(totp_old,t=now()+2500);put_remote(st);sync()
-   A.click('#lockBtn');A.fill('#mp','mango river laptop');A.click('#lkGo');W(2500);A.click('#useRec');A.fill('#code',rec1[1]);A.click('#codeGo');W(1500)
+   A.click('#lockBtn');A.fill('#mp','mango river laptop');A.click('#useRec');A.fill('#code',rec1[1]);A.click('#lkGo');W(3000)
    ok('Replay: old (revoked) recovery codes restored from GitHub do not work',not A.is_visible('#vault'))
    if not A.is_visible('#vault'):
-     A.evaluate("localStorage.removeItem('pwvault-fail-v1')");A.fill('#code','');A.click('#useRec') if 'Recovery' in A.inner_text('#codeLbl') else None
-     A.fill('#code',fresh(T));A.click('#codeGo');W(1500)
+     A.evaluate("localStorage.removeItem('pwvault-fail-v1')");A.click('#useRec') if 'Recovery' in A.inner_text('#codeLbl') else None;A.fill('#mp','mango river laptop')
+     A.fill('#code',fresh(T));A.click('#lkGo');W(3000)
    # --- 2FA off-proof replay: off, capture tombstone, on again, replay
    A.evaluate("localStorage.removeItem('pwvault-fail-v1')")
    A.click('#t-sync');A.fill('#tfaOffCode',fresh(T));A.click('#tfaOffGo');W(2000);sync();off_old=remote()['totp']
@@ -64,8 +64,8 @@ try:
    st=remote();st['totp']=dict(off_old,t=now()+3000);put_remote(st);sync()
    A.click('#t-sync');W(300);ok('Replay: old "2FA off" record cannot switch 2FA off again',A.inner_text('#tfaTxt').startswith('On'),A.inner_text('#tfaTxt'))
    # --- TOTP code reuse
-   A.click('#lockBtn');code=fresh(T2);A.fill('#mp','mango river laptop');A.click('#lkGo');W(2500);A.fill('#code',code);A.click('#codeGo');W(1500)
-   A.click('#lockBtn');A.fill('#mp','mango river laptop');A.click('#lkGo');W(2500);A.fill('#code',code);A.click('#codeGo');W(1500)
+   A.click('#lockBtn');code=fresh(T2);A.fill('#mp','mango river laptop');A.fill('#code',code);A.click('#lkGo');W(3000)
+   A.click('#lockBtn');A.fill('#mp','mango river laptop');A.fill('#code',code);A.click('#lkGo');W(3000)
    ok('Same 6-digit code cannot be used twice',not A.is_visible('#vault'))
    b.close()
 except Exception as e:

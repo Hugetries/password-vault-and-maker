@@ -111,16 +111,18 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
 
 // ---------- lock screen ----------
 function showLock(){
-  $('lockScr').hidden=false;$('vault').hidden=true;$('lockBtn').hidden=true;$('tabs').hidden=true;$('v-sync').hidden=true;$('v-vault').hidden=false;$('lkForm').hidden=!!stage2;$('codeForm').hidden=!stage2;
+  $('lockScr').hidden=false;$('vault').hidden=true;$('lockBtn').hidden=true;$('tabs').hidden=true;$('v-sync').hidden=true;$('v-vault').hidden=false;$('lkForm').hidden=false;
   const setup=!meta;
-  $('lkTitle').textContent=setup?'Create your vault':'Vault locked';
-  $('lkText').textContent=setup?'Choose a master password. It locks every password and key you save.':'Enter your master password to open your passwords.';
-  $('mp2Wrap').hidden=!setup;$('strWrap').hidden=!setup;$('setupNotes').hidden=!setup;$('setupAlt').hidden=!setup;$('lkGo').textContent=setup?'Create vault':'Unlock';
-  if(stage2){$('lkTitle').textContent='Two-step login';$('lkText').textContent='Master password accepted. One more step.';$('setupAlt').hidden=true}
+  $('lkTitle').textContent=setup?'Create your vault':'Sign in';
+  $('lkText').textContent=setup?'Choose a master password. It locks every password and key you save.':'';$('lkText').hidden=!setup;
+  $('mpLbl').textContent=setup?'Master password':'Password';
+  $('mp2Wrap').hidden=!setup;$('strWrap').hidden=!setup;$('setupNotes').hidden=!setup;$('lkGo').textContent=setup?'Create vault':'Sign in';
+  $('moreOpts').hidden=!setup;if(!setup)$('setupAlt').hidden=true;
+  $('codeWrap').hidden=setup||!totpOn();
   syncUI();tfaUI();
 }
 function lock(){
-  strict=false;tfaSecret=null;recShown=null;stage2=null;codeStage(false);vk=null;token=null;savedKey=null;dec.clear();open.clear();details.clear();editId=null;armed=null;closeForm();
+  strict=false;tfaSecret=null;recShown=null;stage2=null;useRec=false;setRecMode();vk=null;token=null;savedKey=null;dec.clear();open.clear();details.clear();editId=null;armed=null;closeForm();
   ['mp','mp2','fPw','fSite','fUser','fNote','q','mkKey','plain','tok','cpOld','cpNew','cpNew2','cpCode','wipeTxt','repo','repo1','code','tfaCode','tfaOffCode'].forEach(i=>$(i).value='');
   $('outPw').textContent='—';$('list').replaceChildren();keyNote();tab('vault');showLock();
 }
@@ -128,15 +130,20 @@ $('lockBtn').onclick=lock;
 async function finishUnlock(){localStorage.removeItem(FAIL);if(!strict)await migrate();await decryptAll();loadKey();showVault();bump();await loadToken()}
 function bump(){if(!vk)return;clearTimeout(lockT);lockT=setTimeout(lock,LOCK_MS)}
 ['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump,{passive:true}));
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(vk||stage2)lock()}else if(clipT&&Date.now()>clipAt)clearClip()});
-addEventListener('pagehide',()=>{if(vk||stage2)lock()});
+const leave=()=>{if(vk)lock();else{['mp','mp2','code'].forEach(i=>$(i).value='');$('lkErr').textContent=''}};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)leave();else if(clipT&&Date.now()>clipAt)clearClip()});
+addEventListener('pagehide',leave);
 
 $('lkForm').onsubmit=async e=>{
   e.preventDefault();$('lkErr').textContent='';
-  const pw=$('mp').value;if(!pw){$('lkErr').textContent='Type your master password';return}
+  const pw=$('mp').value;if(!pw){$('lkErr').textContent=meta?'Type your password':'Type your master password';return}
+  const two=!!meta&&totpOn(),code=$('code').value.trim();
+  if(two&&!code){$('lkErr').textContent='Type your verification code';return}
   const fl=readJ(FAIL,{n:0,until:0});
-  if(meta&&Date.now()<fl.until){$('lkErr').textContent=`Too many wrong tries. Wait ${Math.ceil((fl.until-Date.now())/1000)} seconds.`;return}
-  $('lkGo').disabled=true;const was=$('lkGo').textContent;$('lkGo').textContent='Unlocking…';
+  if(meta&&Date.now()<fl.until){$('lkErr').textContent=`Too many attempts. Try again in ${Math.ceil((fl.until-Date.now())/1000)} seconds.`;return}
+  const fail=()=>{fl.n++;if(fl.n>=3)fl.until=Date.now()+Math.min(300000,5000*2**(fl.n-3));localStorage.setItem(FAIL,JSON.stringify(fl));
+    return new Error(fl.n>=3?`Sign-in failed. Try again in ${Math.ceil((fl.until-Date.now())/1000)} seconds.`:'Sign-in failed. Check your details and try again.')};
+  $('lkGo').disabled=true;const was=$('lkGo').textContent;$('lkGo').textContent=meta?'Signing in…':'Creating…';
   try{
     if(!meta){
       if(pw.length<12)throw new Error('Use at least 12 characters');
@@ -150,16 +157,15 @@ $('lkForm').onsubmit=async e=>{
       if(pendingRemote){
         k=await tryKey(pendingRemote.vault);
         if(k){localStorage.setItem(PREV,JSON.stringify(store));store=pendingRemote;pendingRemote=null;paused=false;save(true)}
-        else{k=await tryKey(meta);if(k){pendingRemote=null;paused=true;setSync('bad','Sync paused');setTimeout(()=>toast('GitHub has a vault this password cannot open. Sync is paused to protect this device.'),400)}}
+        else{k=await tryKey(meta);if(k){pendingRemote=null;paused=true;setSync('bad','Sync paused');setTimeout(()=>toast('Sync is paused: the synced copy did not match this password.'),400)}}
       }else k=await tryKey(meta);
-      try{if(!k)throw 0}catch(x){
-        fl.n++;if(fl.n>=3)fl.until=Date.now()+Math.min(300000,5000*2**(fl.n-3));localStorage.setItem(FAIL,JSON.stringify(fl));
-        throw new Error(fl.n>=3?`Wrong master password. Wait ${Math.ceil((fl.until-Date.now())/1000)} seconds before trying again.`:'Wrong master password');
-      }
+      if(!k)throw fail();
+      let rec=null;
+      if(totpOn()){rec=await verifySecond(k,code);if(!rec)throw fail()}
       vk=k;
+      if(rec==='rec'){const left=(await readTotp(vk)).rec.length;setTimeout(()=>toast(`Recovery code used. ${left} left.`),300)}
     }
-    $('mp').value='';$('mp2').value='';
-    if(totpOn()){stage2=vk;vk=null;codeStage(true);return}
+    $('mp').value='';$('mp2').value='';$('code').value='';useRec=false;setRecMode();
     await finishUnlock();
   }catch(x){$('lkErr').textContent=x.message||'Something went wrong. Try again.'}
   finally{$('lkGo').disabled=false;$('lkGo').textContent=was}
@@ -373,7 +379,7 @@ async function sync(){
       let overwrite=false;
       if(rs&&rs.vault&&store.vault&&rs.vault.salt!==store.vault.salt&&rs.vault.prev===store.vault.salt&&(rs.vault.t||0)>(store.vault.t||0)){
         const tk=token;pendingRemote=rs;lock();pendingTok=tk;setSync('busy','Waiting for new password');
-        $('lkErr').textContent='Your master password was changed on another device. Enter the NEW master password. (Your current one still opens this device if you did not change it.)';return;
+        $('lkErr').textContent='Your password was changed on another device. Sign in with the new one.';return;
       }
       if(rs&&rs.vault&&store.vault&&rs.vault.salt!==store.vault.salt&&store.vault.prev===rs.vault.salt)overwrite=true;
       else if(rs&&rs.vault&&store.vault&&rs.vault.salt!==store.vault.salt){
@@ -502,30 +508,12 @@ async function verifySecond(key,input){
   if(normRec(input).length>=10&&i>=0){j.rec.splice(i,1);await writeTotp(key,j);return 'rec'}
   return false;
 }
-function codeStage(on){
-  useRec=false;$('codeErr').textContent='';$('code').value='';
-  $('code').maxLength=6;$('code').inputMode='numeric';$('codeLbl').textContent='6-digit code from your authenticator app';$('useRec').textContent='Use a recovery code';
-  if(on){showLock();setTimeout(()=>$('code').focus(),30)}
+function setRecMode(){
+  $('code').value='';$('code').maxLength=useRec?20:6;$('code').inputMode=useRec?'text':'numeric';
+  $('codeLbl').textContent=useRec?'Recovery code':'Verification code';$('useRec').textContent=useRec?'Use a verification code':'Use a recovery code';
 }
-$('useRec').onclick=()=>{useRec=!useRec;$('code').value='';$('code').maxLength=useRec?20:6;$('code').inputMode=useRec?'text':'numeric';
-  $('codeLbl').textContent=useRec?'Recovery code (like ABCDE-12345)':'6-digit code from your authenticator app';$('useRec').textContent=useRec?'Use the 6-digit code':'Use a recovery code';$('code').focus()};
-$('codeBack').onclick=()=>{stage2=null;codeStage(false);showLock()};
-$('codeForm').onsubmit=async e=>{
-  e.preventDefault();$('codeErr').textContent='';
-  const fl=readJ(FAIL,{n:0,until:0});
-  if(Date.now()<fl.until){$('codeErr').textContent=`Too many wrong tries. Wait ${Math.ceil((fl.until-Date.now())/1000)} seconds.`;return}
-  const v=$('code').value.trim();if(!v)return;
-  $('codeGo').disabled=true;
-  try{
-    const r=await verifySecond(stage2,v);
-    if(!r){fl.n++;if(fl.n>=3)fl.until=Date.now()+Math.min(300000,5000*2**(fl.n-3));localStorage.setItem(FAIL,JSON.stringify(fl));
-      $('codeErr').textContent=fl.n>=3?`Wrong code. Wait ${Math.ceil((fl.until-Date.now())/1000)} seconds.`:'Wrong code. Check the time on your phone is set automatically.';return}
-    vk=stage2;stage2=null;codeStage(false);
-    if(r==='rec'){const left=(await readTotp(vk)).rec.length;setTimeout(()=>toast(`Recovery code used. ${left} left.`),300)}
-    await finishUnlock();
-  }catch(x){$('codeErr').textContent='Could not check the code. Try again.'}
-  finally{$('codeGo').disabled=false}
-};
+$('useRec').onclick=()=>{useRec=!useRec;setRecMode();$('code').focus()};
+$('moreOpts').onclick=()=>{$('setupAlt').hidden=!$('setupAlt').hidden};
 // settings card
 function newRecCodes(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return Array.from({length:8},()=>{const b=rnd(10);let s='';for(const x of b)s+=A[x%32];return s.slice(0,5)+'-'+s.slice(5)})}
 let recShown=null;

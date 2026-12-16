@@ -1,0 +1,5 @@
+# screenshots written by the test suites
+/d_*.png
+/m_*.png
+/t_*.png
+__pycache__/

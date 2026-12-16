@@ -146,3 +146,20 @@ Added later the same day: a TOTP second step (RFC 6238, SHA-1, 6 digits, 30 seco
 - 9 upgrade;
 - 21 private-repository and master-password checks;
 - 19 make-password checks.
+
+## Round 4 – what the lock screen gives away
+
+| ID | Finding | Severity | Status |
+|---|---|---|---|
+| V-15 | The lock screen confirmed a correct master password before asking for the 6-digit code ("Master password accepted. One more step"). Someone guessing passwords could tell when they had found the right one. | Medium | Fixed |
+| V-16 | Different errors for a wrong password and a wrong code, and wording that described the setup (vault, master password, two-step, GitHub, backups) | Low | Fixed |
+| V-17 | Text typed on the lock screen stayed there after leaving the app | Low | Fixed |
+
+**Fixes:**
+- **V-15:** sign-in is now one form. When two-step login is on, the password and the verification code are entered together and checked together.
+- **V-16:** any failure shows the same message: "Sign-in failed. Check your details and try again." The lock screen is titled **Sign in** and mentions nothing else. Sync from GitHub and Restore backup are now under **Other options**, which only appears on a device that has no vault yet.
+- **V-17:** leaving the app clears the sign-in form.
+
+**Note:** the app's code is public on GitHub, so how it works is not a secret. Its security rests on the master password, the code and the encryption, not on hiding the design. These changes stop the screen from helping someone who is guessing.
+
+**Re-test:** 145 checks pass.

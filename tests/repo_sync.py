@@ -50,7 +50,7 @@ with sync_playwright() as p:
   S['conflict_once']=True;A.click('#t-vault');A.click('#addBtn');A.fill('#fSite','conflict-entry');A.fill('#fPw','c0nfl!ct');A.click('#fSave');W(3500)
   st=remote();ok('Conflict (409) retried and saved',len([k for k in st if k.startswith('e-') and not st[k].get('del')])==3 and A.inner_text('#syncTxt')=='Synced',A.inner_text('#syncTxt'))
   # new device downloads from the repo
-  B=dev();B.click('#ghFirst');B.fill('#tok1',TOK);B.click('#tok1Go');W(1500)
+  B=dev();B.click('#moreOpts');B.click('#ghFirst');B.fill('#tok1',TOK);B.click('#tok1Go');W(1500)
   B.fill('#mp','mango river laptop');B.click('#lkGo');W(3000)
   ok('New device downloads from private repo',B.inner_text('#count')=='3 saved',B.inner_text('#count'))
   # protected master password change
@@ -61,11 +61,11 @@ with sync_playwright() as p:
   A.fill('#cpCode','123456');A.click('#cpGo');W(3000)
   ok('Change refused with wrong code, nothing changed','Wrong authenticator code' in A.inner_text('#cpErr'),A.inner_text('#cpErr'))
   A.click('#lockBtn');ok('Change master password hidden while locked',not A.is_visible('#secCard'))
-  A.fill('#mp','mango river laptop');A.click('#lkGo');W(2500);A.fill('#code',fresh(T));A.click('#codeGo');W(1500)
+  A.fill('#mp','mango river laptop');A.fill('#code',fresh(T));A.click('#lkGo');W(3000)
   ok('Old password still works after refused change',A.is_visible('#vault'))
   A.click('#t-sync');A.fill('#cpOld','mango river laptop');A.fill('#cpNew','purple ocean bicycle 42');A.fill('#cpNew2','purple ocean bicycle 42');A.fill('#cpCode',fresh(T));A.click('#cpGo');W(6000)
   ok('Change works with password + code',A.inner_text('#cpErr')=='' ,A.inner_text('#cpErr'))
-  A.click('#lockBtn');A.fill('#mp','purple ocean bicycle 42');A.click('#lkGo');W(2500);ok('New master password accepted',A.is_visible('#codeForm'))
+  A.click('#lockBtn');A.fill('#mp','purple ocean bicycle 42');A.fill('#code',fresh(T));A.click('#lkGo');W(3000);ok('New master password accepted',A.is_visible('#vault'))
   ok('No page errors',not errs,errs)
   b.close()
 srv.shutdown()
