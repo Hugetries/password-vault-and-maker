@@ -52,7 +52,7 @@ function tab(t){['vault','make','sync'].forEach(k=>{$('t-'+k).setAttribute('aria
 $('t-vault').onclick=()=>tab('vault');$('t-make').onclick=()=>tab('make');$('t-sync').onclick=()=>tab('sync');
 
 // ---------- validation of anything loaded from storage, backups or GitHub ----------
-const MAXB=5*1024*1024,B64=/^[A-Za-z0-9_-]+$/,IDRE=/^(vault|mkkey|e-[A-Za-z0-9_-]{1,40})$/;
+const MAXB=5*1024*1024,B64=/^[A-Za-z0-9_-]+$/,IDRE=/^(vault|mkkey|totp|e-[A-Za-z0-9_-]{1,40})$/;
 const s64=(v,max)=>typeof v==='string'&&v.length>0&&v.length<=max&&B64.test(v);
 const num=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
 function cleanT(t){const lim=Date.now()+300000;return num(t)?Math.min(t,lim):0}
@@ -69,7 +69,8 @@ function sanitize(src){
   for(const id of Object.keys(src)){
     if(!IDRE.test(id))continue;const d=src[id];if(!d||typeof d!=='object')continue;
     if(id==='vault'){const v=validVault(d);if(v)out.vault=v;continue}
-    if(d.del===true){out[id]={del:true,t:cleanT(d.t)};continue}
+    if(d.del===true){const o={del:true,t:cleanT(d.t)};if(id==='totp'&&s64(d.m,400))o.m=d.m;out[id]=o;continue}
+    if(id==='totp'){if(s64(d.m,4000))out[id]={m:d.m,t:cleanT(d.t)};continue}
     if(id==='mkkey'){if(s64(d.m,400))out[id]={m:d.m,t:cleanT(d.t)};continue}
     if(s64(d.p,8000)&&s64(d.m,20000))out[id]={p:d.p,m:d.m,t:cleanT(d.t)};
   }
@@ -85,7 +86,7 @@ function setDoc(id,d){store[id]=d;save()}
 function delDoc(id){store[id]={del:true,t:Date.now()};save()}
 function refresh(){
   meta=store.vault||null;
-  docs=Object.entries(store).filter(([id,d])=>id!=='vault'&&id!=='mkkey'&&!d.del).map(([id,data])=>({id,data}));
+  docs=Object.entries(store).filter(([id,d])=>id!=='vault'&&id!=='mkkey'&&id!=='totp'&&!d.del).map(([id,data])=>({id,data}));
   keyDoc=store.mkkey&&!store.mkkey.del?store.mkkey:null;
   if(vk){decryptAll().then(()=>{loadKey();render()})}else showLock();
 }
@@ -94,23 +95,25 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
 
 // ---------- lock screen ----------
 function showLock(){
-  $('lockScr').hidden=false;$('vault').hidden=true;$('lockBtn').hidden=true;$('lkForm').hidden=false;
+  $('lockScr').hidden=false;$('vault').hidden=true;$('lockBtn').hidden=true;$('lkForm').hidden=!!stage2;$('codeForm').hidden=!stage2;
   const setup=!meta;
   $('lkTitle').textContent=setup?'Create your vault':'Vault locked';
   $('lkText').textContent=setup?'Choose a master password. It locks every password and key you save.':'Enter your master password to open your passwords.';
   $('mp2Wrap').hidden=!setup;$('strWrap').hidden=!setup;$('setupNotes').hidden=!setup;$('setupAlt').hidden=!setup;$('lkGo').textContent=setup?'Create vault':'Unlock';
-  syncUI();
+  if(stage2){$('lkTitle').textContent='Two-step login';$('lkText').textContent='Master password accepted. One more step.';$('setupAlt').hidden=true}
+  syncUI();tfaUI();
 }
 function lock(){
-  vk=null;token=null;savedKey=null;dec.clear();open.clear();details.clear();editId=null;armed=null;closeForm();
-  ['mp','mp2','fPw','fSite','fUser','fNote','q','mkKey','plain','tok','cpOld','cpNew','cpNew2','wipeTxt'].forEach(i=>$(i).value='');
+  tfaSecret=null;recShown=null;stage2=null;codeStage(false);vk=null;token=null;savedKey=null;dec.clear();open.clear();details.clear();editId=null;armed=null;closeForm();
+  ['mp','mp2','fPw','fSite','fUser','fNote','q','mkKey','plain','tok','cpOld','cpNew','cpNew2','wipeTxt','code','tfaCode','tfaOffCode'].forEach(i=>$(i).value='');
   $('outPw').textContent='—';$('bar').style.width='0';$('list').replaceChildren();keyNote();tab('vault');showLock();
 }
 $('lockBtn').onclick=lock;
+async function finishUnlock(){localStorage.removeItem(FAIL);await decryptAll();loadKey();showVault();bump();await loadToken()}
 function bump(){if(!vk)return;clearTimeout(lockT);lockT=setTimeout(lock,LOCK_MS)}
 ['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump,{passive:true}));
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(vk)lock()}else if(clipT&&Date.now()>clipAt)clearClip()});
-addEventListener('pagehide',()=>{if(vk)lock()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(vk||stage2)lock()}else if(clipT&&Date.now()>clipAt)clearClip()});
+addEventListener('pagehide',()=>{if(vk||stage2)lock()});
 
 $('lkForm').onsubmit=async e=>{
   e.preventDefault();$('lkErr').textContent='';
@@ -137,10 +140,11 @@ $('lkForm').onsubmit=async e=>{
         fl.n++;if(fl.n>=3)fl.until=Date.now()+Math.min(300000,5000*2**(fl.n-3));localStorage.setItem(FAIL,JSON.stringify(fl));
         throw new Error(fl.n>=3?`Wrong master password. Wait ${Math.ceil((fl.until-Date.now())/1000)} seconds before trying again.`:'Wrong master password');
       }
-      localStorage.removeItem(FAIL);vk=k;
+      vk=k;
     }
     $('mp').value='';$('mp2').value='';
-    await decryptAll();loadKey();showVault();bump();await loadToken();
+    if(totpOn()){stage2=vk;vk=null;codeStage(true);return}
+    await finishUnlock();
   }catch(x){$('lkErr').textContent=x.message||'Something went wrong. Try again.'}
   finally{$('lkGo').disabled=false;$('lkGo').textContent=was}
 };
@@ -298,6 +302,7 @@ function merge(a,b){
   return out;
 }
 const live=s=>Object.entries(s).some(([id,d])=>id!=='vault'&&!d.del);
+async function totpDocOk(d,key){try{if(d.del)return td.decode(await decB(key,d.m||''))==='totp-off';const j=JSON.parse(td.decode(await decB(key,d.m)));return typeof j.s==='string'&&Array.isArray(j.rec)}catch(e){return false}}
 function setSync(s,t){syncState={s,t};syncUI()}
 function syncUI(){
   const on=!!cfg().tok;
@@ -325,6 +330,7 @@ async function sync(){
       throw new Error('GitHub has a different vault. Disconnect, or export and clear this one first.');
     }
     const merged=rs&&!overwrite?merge(store,rs):store;
+    if(merged.totp!==store.totp&&merged.totp&&!(await totpDocOk(merged.totp,vk))){if(store.totp)merged.totp=store.totp;else delete merged.totp}
     if(JSON.stringify(merged)!==JSON.stringify(store)){store=merged;save(true)}
     if(!rs||JSON.stringify(merged)!==JSON.stringify(rs)){
       const body=JSON.stringify({files:{[GFILE]:{content:JSON.stringify({app:'password-vault',v:1,updated:Date.now(),store:merged})}}});
@@ -405,6 +411,98 @@ $('cpGo').onclick=async()=>{
 $('wipeGo').onclick=()=>{
   if($('wipeTxt').value.trim()!=='DELETE'){toast('Type DELETE to confirm');return}
   [STORE,SYNC,FAIL,PREV].forEach(k=>localStorage.removeItem(k));store={};lock();refresh();tab('vault');toast('This device was wiped');
+};
+
+// ---------- two-step login (TOTP, RFC 6238) ----------
+let stage2=null,useRec=false,tfaSecret=null;
+const B32='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+function b32enc(u){let bits=0,v=0,o='';for(const x of u){v=(v<<8)|x;bits+=8;while(bits>=5){o+=B32[(v>>>(bits-5))&31];bits-=5}}if(bits>0)o+=B32[(v<<(5-bits))&31];return o}
+function b32dec(s){s=s.toUpperCase().replace(/[^A-Z2-7]/g,'');let bits=0,v=0;const o=[];for(const c of s){v=(v<<5)|B32.indexOf(c);bits+=5;if(bits>=8){o.push((v>>>(bits-8))&255);bits-=8}}return new Uint8Array(o)}
+async function totp(secret,step){
+  const k=await crypto.subtle.importKey('raw',b32dec(secret),{name:'HMAC',hash:'SHA-1'},false,['sign']);
+  const c=new Uint8Array(8);let x=step;for(let i=7;i>=0;i--){c[i]=x&255;x=Math.floor(x/256)}
+  const h=new Uint8Array(await crypto.subtle.sign('HMAC',k,c)),o=h[19]&15;
+  return String((((h[o]&127)<<24)|(h[o+1]<<16)|(h[o+2]<<8)|h[o+3])%1e6).padStart(6,'0');
+}
+async function codeOk(secret,code){const s=Math.floor(Date.now()/30000);for(const d of [0,-1,1])if(await totp(secret,s+d)===code)return true;return false}
+const totpOn=()=>!!(store.totp&&!store.totp.del);
+const sha=async t=>b64(new Uint8Array(await crypto.subtle.digest('SHA-256',te.encode(t))));
+const normRec=t=>t.toUpperCase().replace(/[^A-Z0-9]/g,'');
+async function readTotp(key){return JSON.parse(td.decode(await decB(key,store.totp.m)))}
+async function writeTotp(key,obj){setDoc('totp',{m:await encB(key,te.encode(JSON.stringify(obj))),t:Date.now()})}
+// returns 'code' | 'rec' | false ; consumes a recovery code
+async function verifySecond(key,input){
+  const j=await readTotp(key),c=input.replace(/\s/g,'');
+  if(/^\d{6}$/.test(c)&&await codeOk(j.s,c))return 'code';
+  const h=await sha(normRec(input)),i=j.rec.indexOf(h);
+  if(normRec(input).length>=10&&i>=0){j.rec.splice(i,1);await writeTotp(key,j);return 'rec'}
+  return false;
+}
+function codeStage(on){
+  useRec=false;$('codeErr').textContent='';$('code').value='';
+  $('code').maxLength=6;$('code').inputMode='numeric';$('codeLbl').textContent='6-digit code from your authenticator app';$('useRec').textContent='Use a recovery code';
+  if(on){showLock();setTimeout(()=>$('code').focus(),30)}
+}
+$('useRec').onclick=()=>{useRec=!useRec;$('code').value='';$('code').maxLength=useRec?20:6;$('code').inputMode=useRec?'text':'numeric';
+  $('codeLbl').textContent=useRec?'Recovery code (like ABCDE-12345)':'6-digit code from your authenticator app';$('useRec').textContent=useRec?'Use the 6-digit code':'Use a recovery code';$('code').focus()};
+$('codeBack').onclick=()=>{stage2=null;codeStage(false);showLock()};
+$('codeForm').onsubmit=async e=>{
+  e.preventDefault();$('codeErr').textContent='';
+  const fl=readJ(FAIL,{n:0,until:0});
+  if(Date.now()<fl.until){$('codeErr').textContent=`Too many wrong tries. Wait ${Math.ceil((fl.until-Date.now())/1000)} seconds.`;return}
+  const v=$('code').value.trim();if(!v)return;
+  $('codeGo').disabled=true;
+  try{
+    const r=await verifySecond(stage2,v);
+    if(!r){fl.n++;if(fl.n>=3)fl.until=Date.now()+Math.min(300000,5000*2**(fl.n-3));localStorage.setItem(FAIL,JSON.stringify(fl));
+      $('codeErr').textContent=fl.n>=3?`Wrong code. Wait ${Math.ceil((fl.until-Date.now())/1000)} seconds.`:'Wrong code. Check the time on your phone is set automatically.';return}
+    vk=stage2;stage2=null;codeStage(false);
+    if(r==='rec'){const left=(await readTotp(vk)).rec.length;setTimeout(()=>toast(`Recovery code used. ${left} left.`),300)}
+    await finishUnlock();
+  }catch(x){$('codeErr').textContent='Could not check the code. Try again.'}
+  finally{$('codeGo').disabled=false}
+};
+// settings card
+function newRecCodes(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return Array.from({length:8},()=>{const b=rnd(10);let s='';for(const x of b)s+=A[x%32];return s.slice(0,5)+'-'+s.slice(5)})}
+let recShown=null;
+async function tfaUI(){
+  ['tfaOff','tfaSetup','tfaRec','tfaOn'].forEach(i=>$(i).hidden=true);
+  const st=$('tfaStat');
+  if(!vk){st.className='stat';$('tfaTxt').textContent=totpOn()?'Two-step login is on. Unlock to manage it.':'Unlock your vault to manage two-step login.';return}
+  if(recShown){$('tfaRec').hidden=false;st.className='stat ok';$('tfaTxt').textContent='Two-step login is on';return}
+  if(tfaSecret){$('tfaSetup').hidden=false;st.className='stat busy';$('tfaTxt').textContent='Setting up…';return}
+  if(totpOn()){let n='?';try{n=(await readTotp(vk)).rec.length}catch(e){}st.className='stat ok';$('tfaTxt').textContent=`On · ${n} recovery codes left`;$('tfaOn').hidden=false}
+  else{st.className='stat';$('tfaTxt').textContent='Off';$('tfaOff').hidden=false}
+}
+$('t-sync').addEventListener('click',()=>tfaUI());
+$('tfaStart').onclick=()=>{
+  tfaSecret=b32enc(rnd(20));
+  const uri=`otpauth://totp/${encodeURIComponent('Password vault')}?secret=${tfaSecret}&issuer=${encodeURIComponent('Password vault')}&algorithm=SHA1&digits=6&period=30`;
+  try{const q=qrcode(0,'M');q.addData(uri);q.make();$('qrImg').src=q.createDataURL(5,2)}catch(e){$('qrImg').alt='QR code unavailable, use the setup key'}
+  $('tfaKey').textContent=tfaSecret.match(/.{1,4}/g).join(' ');$('tfaErr').textContent='';$('tfaCode').value='';tfaUI();
+};
+$('tfaCopyKey').onclick=()=>copy(tfaSecret,'Setup key');
+$('tfaCancel').onclick=()=>{tfaSecret=null;tfaUI()};
+$('tfaConfirm').onclick=async()=>{
+  const c=$('tfaCode').value.replace(/\s/g,'');
+  if(!/^\d{6}$/.test(c)||!(await codeOk(tfaSecret,c))){$('tfaErr').textContent='That code is not right. Type the code your app shows now.';return}
+  const codes=newRecCodes(),rec=[];for(const r of codes)rec.push(await sha(normRec(r)));
+  await writeTotp(vk,{s:tfaSecret,rec});tfaSecret=null;recShown=codes;
+  $('recList').replaceChildren(...codes.map(r=>el('span','',r)));toast('Two-step login is on');tfaUI();
+};
+$('recCopy').onclick=()=>{if(recShown)copy(recShown.join('\n'),'Recovery codes')};
+$('recDone').onclick=()=>{recShown=null;$('recList').replaceChildren();tfaUI()};
+async function tfaGate(){
+  const v=$('tfaOffCode').value.trim();$('tfaOffErr').textContent='';
+  if(!v){$('tfaOffErr').textContent='Type the code from your app first.';return false}
+  const r=await verifySecond(vk,v);if(!r){$('tfaOffErr').textContent='Wrong code.';return false}
+  $('tfaOffCode').value='';return true;
+}
+$('tfaOffGo').onclick=async()=>{if(!(await tfaGate()))return;setDoc('totp',{del:true,t:Date.now(),m:await encB(vk,te.encode('totp-off'))});toast('Two-step login is off');tfaUI()};
+$('tfaNewRec').onclick=async()=>{
+  if(!(await tfaGate()))return;
+  const j=await readTotp(vk),codes=newRecCodes();j.rec=[];for(const r of codes)j.rec.push(await sha(normRec(r)));
+  await writeTotp(vk,j);recShown=codes;$('recList').replaceChildren(...codes.map(r=>el('span','',r)));tfaUI();
 };
 
 // ---------- backup ----------

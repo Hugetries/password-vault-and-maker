@@ -8,6 +8,7 @@ Encrypted password vault and password maker. Each password gets its own AES-256 
 
 - **Vault** – save site, username, password and a note. Search, copy, show, edit and delete.
 - **Two layers of encryption** – every password is encrypted with its own random AES-256-GCM key, and every key is encrypted again with a key derived from your master password (PBKDF2-SHA256, 600,000 rounds).
+- **Two-step login (optional)** – after the master password, enter a 6-digit code from Google Authenticator or any TOTP app. 8 one-time recovery codes in case you lose your phone. Applies to all synced devices.
 - **Make password** – an easy plain text plus your saved key always produces the same strong password (PBKDF2-SHA256). Nothing to store per site.
 - **Auto-lock** after 5 minutes idle, or 1 minute after the app goes to the background.
 - **GitHub sync** – keeps your phone and laptop in step through a secret gist on your own GitHub account. Only encrypted data is uploaded; your GitHub token is stored on each device, locked with your master password.
@@ -50,6 +51,7 @@ There is **no master password reset**. If you forget it, the vault cannot be ope
 |---|---|
 | `index.html` | Page layout and styles |
 | `app.js` | All app logic (Web Crypto API, sync, backup) |
+| `vendor/qrcode.js` | QR code generator for the 2FA setup (MIT, qrcode-generator 2.0.4) |
 | `fonts/` | Self-hosted Manrope and JetBrains Mono (SIL Open Font License) |
 | `manifest.json` | App name, icons and colours for installing |
 | `sw.js` | Service worker for offline use |

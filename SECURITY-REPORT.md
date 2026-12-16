@@ -74,3 +74,19 @@ Six weaknesses were found. One was **High**: someone holding the GitHub sync tok
 ## Reproduce
 
 The attack suite (`vapt.py`) and the regression suite (`qa4.py`) run in Playwright against a mocked GitHub API.
+
+## Addendum – two-step login (TOTP)
+
+Added later the same day: a TOTP second step (RFC 6238, SHA-1, 6 digits, 30 seconds, ±1 step allowed) with 8 single-use recovery codes.
+
+- **How it's stored:** the secret and the recovery-code hashes (SHA-256) are encrypted with the vault key and synced like any other record.
+- **Tested:** 23 checks. Codes were verified against an independent implementation (pyotp), and the QR code was decoded with OpenCV. The checks also covered:
+  - wrong-code throttling;
+  - single-use recovery codes;
+  - the code step on a newly synced device;
+  - leaving the app during the code step.
+- **Attacks blocked:**
+  - **Forged "2FA off" through the gist:** a token holder cannot turn two-step login off. Turning it off needs a proof encrypted with the vault key, and records without that proof are ignored.
+  - **Forged secret through the gist:** a token holder cannot swap in their own secret either. A record that doesn't decrypt with the vault key is ignored.
+
+**Limitation (by design):** this vault has no server, so the second step is enforced by the app rather than by the encryption. It stops someone who knows the master password from opening the vault **in the app** without your phone, for example someone who saw you type it. It does **not** stop someone who has both the master password and a copy of the encrypted data, such as the gist, from decrypting it offline. A long, unique master password is still the main protection.

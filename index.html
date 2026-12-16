@@ -92,6 +92,8 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
 .lock h2{font-size:26px}
 .lock p{margin:0;color:var(--mut);font-size:15px}
 .lock form{display:grid;gap:14px;text-align:left}
+.qr{display:grid;justify-items:center;gap:8px;background:#fff;border-radius:16px;padding:14px}.qr img{width:200px;height:200px;image-rendering:pixelated}
+.reclist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;background:var(--soft);border-radius:12px;padding:12px;font-size:15px;text-align:center}
 .str{display:grid;gap:4px;font-size:13px;font-weight:700;color:var(--mut)}.sbar{height:6px;border-radius:9px;background:var(--soft);overflow:hidden}.sbar i{display:block;height:100%;width:0;background:var(--bad);transition:width .2s,background .2s}
 .lock ul{margin:0;padding-left:20px;font-size:14px;color:var(--mut)}
 .lock .alt{display:grid;gap:8px;border-top:1.5px solid var(--line);padding-top:16px}
@@ -111,6 +113,12 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
         <ul id="setupNotes" hidden><li>Use a long phrase of 4 or more random words (at least 12 characters).</li><li>There is no reset. If you forget it, nobody can open your vault.</li></ul>
         <div class="err" id="lkErr" role="alert"></div>
         <button class="btn pri" id="lkGo" type="submit">Unlock</button>
+      </form>
+      <form id="codeForm" hidden>
+        <label class="f"><span id="codeLbl">6-digit code from your authenticator app</span><span class="in"><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="mono" style="font-size:24px;letter-spacing:.3em;text-align:center"></span></label>
+        <div class="err" id="codeErr" role="alert"></div>
+        <button class="btn pri" id="codeGo" type="submit">Verify</button>
+        <div class="altrow"><button class="btn ghost" type="button" id="useRec">Use a recovery code</button><button class="btn ghost" type="button" id="codeBack">Back</button></div>
       </form>
       <div class="alt" id="setupAlt" hidden>
         <b>Already have a vault on another device?</b>
@@ -256,6 +264,30 @@ input[type=range]{width:100%;accent-color:var(--ink);height:40px}
       </div>
       <p class="err" id="bkMsg" style="color:var(--ink)"></p>
     </section>
+    <section class="card syc" id="tfaCard">
+      <h2>Two-step login</h2>
+      <p>After your master password, the app also asks for a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, 2FAS…). Turning it on also applies to your synced devices.</p>
+      <div class="stat" id="tfaStat"><i></i><span id="tfaTxt">Unlock your vault to manage two-step login.</span></div>
+      <div id="tfaOff" hidden style="display:grid;gap:12px"><button class="btn pri" id="tfaStart" type="button">Turn on two-step login</button></div>
+      <div id="tfaSetup" hidden style="display:grid;gap:12px">
+        <ol><li>Open your authenticator app and tap <b>+</b> → <b>Scan a QR code</b>.</li><li>Scan this code, or type the setup key by hand.</li><li>Enter the 6-digit code it shows.</li></ol>
+        <div class="qr"><img id="qrImg" alt="QR code for your authenticator app"></div>
+        <div class="row2" style="align-items:center"><span class="mono" id="tfaKey" style="flex:1;font-size:14px"></span><button class="btn" type="button" id="tfaCopyKey">Copy key</button></div>
+        <label class="f">6-digit code<span class="in"><input id="tfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="mono"></span></label>
+        <div class="err" id="tfaErr" role="alert"></div>
+        <div class="row2"><button class="btn pri" id="tfaConfirm" type="button">Confirm and turn on</button><button class="btn" id="tfaCancel" type="button">Cancel</button></div>
+      </div>
+      <div id="tfaRec" hidden style="display:grid;gap:12px">
+        <p><b style="color:var(--ink)">Save these recovery codes now.</b> Each one opens your vault once if you lose your phone. They won't be shown again.</p>
+        <div class="reclist mono" id="recList"></div>
+        <div class="row2"><button class="btn" id="recCopy" type="button">Copy all</button><button class="btn pri" id="recDone" type="button">I've saved them</button></div>
+      </div>
+      <div id="tfaOn" hidden style="display:grid;gap:12px">
+        <label class="f">Code from your app (or a recovery code) to change settings<span class="in"><input id="tfaOffCode" autocomplete="one-time-code" class="mono"></span></label>
+        <div class="err" id="tfaOffErr" role="alert"></div>
+        <div class="row2"><button class="btn" id="tfaNewRec" type="button">New recovery codes</button><button class="btn bad" id="tfaOffGo" type="button">Turn off two-step login</button></div>
+      </div>
+    </section>
     <section class="card syc" id="secCard">
       <h2>Change master password</h2>
       <p>Re-locks every saved password and key with a new master password. Your other synced devices will ask for the new one.</p>
@@ -280,7 +312,8 @@ input[type=range]{width:100%;accent-color:var(--ink);height:40px}
         <li>Each password has its own <b>AES-256-GCM</b> key; every key is locked by your master password (<b>PBKDF2-SHA256, 600,000 rounds</b>).</li>
         <li>Nothing readable is stored or uploaded, and the app loads no outside scripts (strict <b>Content-Security-Policy</b>).</li>
         <li>Locks <b>as soon as you leave the app</b>, and after <b>5 minutes</b> without use. Shown passwords hide after <b>20 seconds</b>; copied ones are cleared from the clipboard after <b>30 seconds</b>.</li>
-        <li>Wrong master passwords slow down further tries.</li>
+        <li>Optional <b>two-step login</b> with a 6-digit authenticator code and one-time recovery codes.</li>
+        <li>Wrong master passwords and codes slow down further tries.</li>
       </ol>
     </section>
   </div>
@@ -308,6 +341,7 @@ input[type=range]{width:100%;accent-color:var(--ink);height:40px}
 </div>
 <div class="toast" id="toast" role="status"></div>
 
+<script src="vendor/qrcode.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
