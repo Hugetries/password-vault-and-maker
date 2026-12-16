@@ -112,7 +112,11 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
         <label class="f"><span id="mpLbl">Password</span><span class="in"><input id="mp" type="password" autocomplete="off"><button type="button" id="mpShow">Show</button></span></label>
         <div id="strWrap" hidden class="str"><div class="sbar"><i id="sBar"></i></div><span id="sTxt"></span></div>
         <label class="f" id="mp2Wrap" hidden>Type it again<span class="in"><input id="mp2" type="password" autocomplete="off"></span></label>
-        <ul id="setupNotes" hidden><li>Use a long phrase of 4 or more random words (at least 12 characters).</li><li>You need both the username and the password to sign in, so remember both.</li><li>There is no reset. If you forget it, nobody can open your vault.</li></ul>
+        <ul id="setupNotes" hidden><li>After this, the app makes your <b>account key</b>. You need username + plain text + key every time you sign in.</li><li>Use a long phrase of 4 or more random words (at least 12 characters).</li><li>You need both the username and the password to sign in, so remember both.</li><li>There is no reset. If you forget it, nobody can open your vault.</li></ul>
+        <div id="keyWrap" hidden style="display:grid;gap:8px">
+          <label class="f">Account key<small>From your key file. It is never saved on this device.</small><span class="in"><input id="akey" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" class="mono"><button type="button" id="akeyShow">Show</button></span></label>
+          <label class="btn ghost" style="justify-self:start;min-height:36px;padding:0 4px;border:0"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Load key file<input id="akeyFile" type="file" accept=".txt,text/plain" hidden></label>
+        </div>
         <div id="codeWrap" hidden style="display:grid;gap:8px">
           <label class="f"><span id="codeLbl">Verification code</span><small>Leave empty if you don't use one.</small><span class="in"><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="mono" style="letter-spacing:.2em"></span></label>
           <button class="btn ghost" type="button" id="useRec" style="justify-self:start;min-height:36px;padding:0 4px;border:0">Use a recovery code</button>
@@ -253,16 +257,18 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
       </div>
     </section>
     <section class="card syc" id="secCard">
-      <h2>Change master password</h2>
-      <p>Re-locks every saved password and key with a new master password. Needs your current master password and, if two-step login is on, your authenticator code. Your other synced devices will ask for the new one.</p>
+      <h2>Change plain text and key</h2>
+      <p id="cpOldNote" class="err" style="color:var(--ink)" hidden>This account still signs in with a password only. Change it here to switch to plain text + account key.</p>
+      <p>Gives you a new plain text and a new account key, and re-locks everything with them. Needs your current plain text, key and, if two-step login is on, your authenticator code. Your other synced devices will ask for the new ones.</p>
       <div id="cpBox" style="display:grid;gap:12px">
-        <label class="f">Current master password<span class="in"><input id="cpOld" type="password" autocomplete="off"></span></label>
-        <label class="f">New master password<span class="in"><input id="cpNew" type="password" autocomplete="off"></span></label>
+        <label class="f">Current plain text (or old password)<span class="in"><input id="cpOld" type="password" autocomplete="off"></span></label>
+        <label class="f" id="cpKeyWrap">Current account key<span class="in"><input id="cpKey" type="password" autocomplete="off" class="mono"></span></label>
+        <label class="f">New plain text<span class="in"><input id="cpNew" type="password" autocomplete="off"></span></label>
         <div class="str"><div class="sbar"><i id="cBar"></i></div><span id="cTxt"></span></div>
         <label class="f">Type the new one again<span class="in"><input id="cpNew2" type="password" autocomplete="off"></span></label>
         <label class="f" id="cpCodeWrap" hidden>Code from your authenticator app<small>Or a recovery code. Needed because two-step login is on.</small><span class="in"><input id="cpCode" inputmode="numeric" autocomplete="one-time-code" class="mono"></span></label>
         <div class="err" id="cpErr" role="alert"></div>
-        <button class="btn pri" id="cpGo" type="button">Change master password</button>
+        <button class="btn pri" id="cpGo" type="button">Change plain text and key</button>
       </div>
     </section>
     <section class="card syc">
@@ -303,6 +309,17 @@ input[type=range]{width:100%;accent-color:var(--ink);height:36px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:700;font-size:15px;transition:.2s;z-index:30;pointer-events:none;max-width:calc(100% - 32px)}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 </style>
+<div class="ov" id="kitOv" hidden>
+  <section class="card sheet" role="dialog" aria-modal="true" aria-labelledby="kitTitle">
+    <h2 id="kitTitle">Your account key</h2>
+    <p style="margin:0;color:var(--mut);font-size:15px">You need <b style="color:var(--ink)">your username, your plain text and this key</b> every time you sign in. The key is <b style="color:var(--ink)">not saved on this device</b>. Keep it somewhere only you can reach: Google Drive, a USB stick or a printed copy. If you lose it, nobody can open this account, including you.</p>
+    <div class="mono" id="kitKey" style="font-size:18px;letter-spacing:.04em;background:var(--soft);border-radius:12px;padding:14px;text-align:center"></div>
+    <div class="row"><button class="btn" type="button" id="kitCopy">Copy key</button><button class="btn" type="button" id="kitDl">Download key file</button></div>
+    <label style="display:flex;gap:10px;align-items:center;font-weight:700;font-size:15px;min-height:44px"><input type="checkbox" id="kitSaved" style="width:20px;height:20px;accent-color:var(--ink)">I saved my key somewhere safe</label>
+    <div class="err" id="kitErr" role="alert"></div>
+    <div class="row"><button class="btn" type="button" id="kitCancel">Cancel</button><button class="btn pri" type="button" id="kitOk">Continue</button></div>
+  </section>
+</div>
 <div class="ov" id="ov" hidden>
   <form class="card sheet" id="form" role="dialog" aria-modal="true" aria-labelledby="fTitle">
     <h2 id="fTitle">Add password</h2>

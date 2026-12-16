@@ -13,7 +13,11 @@ function noAcct(){acctSlot=acctName=STORE=SYNC=PREV=LAST=null}
 const normUser=u=>u.trim().toLowerCase();
 async function slotOf(u){return b64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('pwvault-acct-v1|'+normUser(u))))).slice(0,22)}
 // new accounts (kdf 2) mix the username into the key, so a copy of the data also needs the username
-const kdfIn=(user,pw,kdf)=>kdf===2?normUser(user)+'\n'+pw:pw;
+const kdfIn=(user,pw,kdf,key)=>kdf===3?normUser(user)+'\n'+pw+'\n'+(key||''):kdf===2?normUser(user)+'\n'+pw:pw;
+// account key: 160 random bits, shown once, never stored on the device
+const KEYRE=/[A-Z2-7]{4}(?:-[A-Z2-7]{4}){7}/;
+function genAcctKey(){return b32enc(rnd(20)).match(/.{4}/g).join('-')}
+function normKey(v){const m=(v||'').toUpperCase().replace(/[^A-Z2-7]/g,'');return m.length===32?m:''}
 const accountsExist=()=>Object.keys(localStorage).some(k=>/^pwv2:.+:store$/.test(k))||!!(()=>{try{return JSON.parse(localStorage.getItem(L_STORE)).vault}catch(e){return null}})();
 const legacyExists=()=>{try{return !!JSON.parse(localStorage.getItem(L_STORE)).vault}catch(e){return false}};
 const b64=u=>{let s='';for(const b of u)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
@@ -58,7 +62,7 @@ async function copy(text,what){
   clearTimeout(clipT);clipAt=Date.now()+30000;clipT=setTimeout(clearClip,30000);toast(what+' copied · clears in 30s');
 }
 const toggle=(inp,btn)=>{$(btn).onclick=()=>{const i=$(inp),s=i.type==='password';i.type=s?'text':'password';$(btn).textContent=s?'Hide':'Show'}};
-toggle('mp','mpShow');toggle('fPw','fPwShow');toggle('mkKey','mkKeyShow');
+toggle('mp','mpShow');toggle('akey','akeyShow');toggle('fPw','fPwShow');toggle('mkKey','mkKeyShow');
 
 // master password strength
 const WEAK=['password','123456','qwerty','abc123','iloveyou','admin','welcome','letmein','andrew','malaysia','111111','000000'];
@@ -83,6 +87,7 @@ function navPush(v){if(vk&&navTop()!==v)history.pushState({pv:v},'')}
 function navPop(v){if(navTop()===v){skipPop++;history.back()}}
 addEventListener('popstate',()=>{
   if(skipPop){skipPop--;return}
+  if(pending){cancelKit();return}
   if(!vk)return;
   if(!$('ov').hidden){closeForm(true);return}
   if(!$('v-sync').hidden){tab('vault',true);return}
@@ -104,7 +109,7 @@ function validVault(v){
   if(!salt||salt.length<16||!Number.isInteger(v.iter)||v.iter<100000||v.iter>10000000||!s64(v.check,200))return null;
   const o={salt:v.salt,iter:v.iter,check:v.check,created:num(v.created)?v.created:0,t:cleanT(v.t)};
   if(v.prev!==undefined){if(!s64(v.prev,64))return null;o.prev=v.prev}
-  if(v.kdf===2)o.kdf=2;
+  if(v.kdf===2||v.kdf===3)o.kdf=v.kdf;
   return o;
 }
 function sanitize(src){
@@ -141,27 +146,30 @@ function showLock(){
   $('lockScr').hidden=false;$('vault').hidden=true;$('lockBtn').hidden=true;$('tabs').hidden=true;$('v-sync').hidden=true;$('v-vault').hidden=false;$('lkForm').hidden=false;$('who').textContent='';
   const setup=mode==='create';
   $('lkTitle').textContent=setup?'Create account':'Sign in';
-  $('lkText').textContent=setup?'Pick a username and a master password. The password locks everything you save.':'';$('lkText').hidden=!setup;
+  $('lkText').textContent=setup?'Pick a username and a plain text you can remember. Next, the app gives you an account key to keep safe.':'';$('lkText').hidden=!setup;
   $('mpLbl').textContent=setup?'Master password':'Password';
   $('mp2Wrap').hidden=!setup;$('strWrap').hidden=!setup;$('setupNotes').hidden=!setup;$('lkGo').textContent=setup?'Create account':'Sign in';
   $('moreOpts').hidden=!setup;if(!setup)$('setupAlt').hidden=true;
-  $('codeWrap').hidden=setup;
+  $('codeWrap').hidden=setup;$('keyWrap').hidden=setup;$('mpLbl').textContent=setup?'Plain text you can remember':'Plain text';
   $('modeLink').textContent=setup?'Already have an account? Sign in':'Create a new account';
   $('legacyNote').hidden=setup||!legacyExists();
   syncUI();tfaUI();
 }
+$('akeyFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(f.size>10000){$('lkErr').textContent="That isn't a key file.";return}
+  const m=(await f.text()).toUpperCase().match(KEYRE);if(m){$('akey').value=m[0];$('lkErr').textContent='';toast('Key loaded')}else $('lkErr').textContent="No account key found in that file."};
 $('modeLink').onclick=()=>{mode=mode==='create'?'signin':'create';$('lkErr').textContent='';['mp','mp2','code'].forEach(i=>$(i).value='');$('sBar').style.width='0';$('sTxt').textContent='';showLock();$('acct').focus()};
 function lock(){
   if(vk&&acctSlot)pendingSlot=pendingRemote?acctSlot:pendingSlot;store={};meta=null;docs=[];keyDoc=null;noAcct();if(!accountsExist())mode='create';else mode='signin';
   strict=false;tfaSecret=null;recShown=null;stage2=null;useRec=false;setRecMode();vk=null;token=null;savedKey=null;dec.clear();open.clear();details.clear();editId=null;armed=null;closeForm();
-  ['acct','mp','mp2','fPw','fSite','fUser','fNote','q','mkKey','plain','tok','cpOld','cpNew','cpNew2','cpCode','wipeTxt','repo','repo1','code','tfaCode','tfaOffCode'].forEach(i=>$(i).value='');
+  ['acct','akey','cpKey','mp','mp2','fPw','fSite','fUser','fNote','q','mkKey','plain','tok','cpOld','cpNew','cpNew2','cpCode','wipeTxt','repo','repo1','code','tfaCode','tfaOffCode'].forEach(i=>$(i).value='');
   $('outPw').textContent='—';$('list').replaceChildren();keyNote();tab('vault');showLock();
 }
 $('lockBtn').onclick=lock;
 async function finishUnlock(){localStorage.removeItem(FAIL);if(!strict)await migrate();await decryptAll();loadKey();showVault();bump();await loadToken()}
 function bump(){if(!vk)return;clearTimeout(lockT);lockT=setTimeout(lock,LOCK_MS)}
 ['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump,{passive:true}));
-const leave=()=>{if(vk)lock();else{['acct','mp','mp2','code'].forEach(i=>$(i).value='');$('lkErr').textContent=''}};
+const leave=()=>{cancelKit();if(vk)lock();else{['acct','akey','mp','mp2','code'].forEach(i=>$(i).value='');$('lkErr').textContent=''}};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)leave();else if(clipT&&Date.now()>clipAt)clearClip()});
 addEventListener('pagehide',leave);
 
@@ -181,15 +189,15 @@ $('lkForm').onsubmit=async e=>{
     if(create){
       if(user.length<3||user.length>64)throw new Error('Username needs 3 to 64 characters');
       if(localStorage.getItem(akey(slot,'store')))throw new Error('That username is already used on this device. Pick another one.');
-      if(pw.length<12)throw new Error('Use at least 12 characters');
-      if(strength(pw)<45)throw new Error('Too easy to guess. Add more words or mix in numbers and symbols.');
-      if(pw!==$('mp2').value)throw new Error("The two passwords don't match");
-      const salt=b64(rnd(16)),k=await deriveVault(kdfIn(user,pw,2),salt,ITER);
-      useAcct(slot,user);vk=k;strict=true;store={vault:{salt,iter:ITER,check:await encB(k,te.encode(CHECK2)),created:Date.now(),t:Date.now(),kdf:2}};save();
+      if(pw.length<8)throw new Error('Use at least 8 characters for your plain text');
+      if(strength(pw)<25)throw new Error('Too simple. Use a few words, like a short sentence.');
+      if(pw!==$('mp2').value)throw new Error("The two plain texts don't match");
+      pending={kind:'create',user,pw,slot,key:genAcctKey()};$('mp').value='';$('mp2').value='';$('sBar').style.width='0';$('sTxt').textContent='';showKit(pending.key);return;
     }else{
       let st=sanitize(readJ(akey(slot,'store'),{})),legacy=false;
       if(!st.vault&&legacyExists()){st=sanitize(readJ(L_STORE,{}));legacy=true}
-      const tryKey=async v=>{try{const k=await deriveVault(kdfIn(user,pw,v.kdf||1),v.salt,v.iter),c=td.decode(await decB(k,v.check));if(c===CHECK2){strict=true;return k}if(c===CHECK){strict=false;return k}return null}catch(e){return null}};
+      const typedKey=normKey($('akey').value);
+      const tryKey=async v=>{try{const k=await deriveVault(kdfIn(user,pw,v.kdf||1,typedKey),v.salt,v.iter),c=td.decode(await decB(k,v.check));if(c===CHECK2){strict=true;return k}if(c===CHECK){strict=false;return k}return null}catch(e){return null}};
       if(!st.vault){await deriveVault(pw,DUMMY,ITER);throw fail()}   // same delay whether or not the username exists
       let k=null,adopt=null;
       if(pendingRemote&&pendingSlot===slot&&!legacy){
@@ -212,7 +220,7 @@ $('lkForm').onsubmit=async e=>{
       vk=k;save(true);
       if(rec==='rec'){const left=(await readTotp(vk)).rec.length;setTimeout(()=>toast(`Recovery code used. ${left} left.`),300)}
     }
-    $('mp').value='';$('mp2').value='';$('code').value='';useRec=false;setRecMode();
+    $('mp').value='';$('mp2').value='';$('code').value='';$('akey').value='';useRec=false;setRecMode();
     await finishUnlock();
   }catch(x){$('lkErr').textContent=x.message||'Something went wrong. Try again.'}
   finally{$('lkGo').disabled=false;$('lkGo').textContent=was}
@@ -496,34 +504,60 @@ $('tok1Go').onclick=async()=>{
 };
 
 // ---------- change master password ----------
+// ---------- account key kit (create account / change plain text and key) ----------
+let pending=null;
+function showKit(key){$('kitKey').textContent=key;$('kitSaved').checked=false;$('kitErr').textContent='';$('kitOv').hidden=false}
+function cancelKit(){if(!pending)return;const k=pending.kind;pending=null;$('kitOv').hidden=true;$('kitKey').textContent='';
+  if(k==='create')$('lkErr').textContent='Account not created. Your key was not saved.';else $('cpErr').textContent='Nothing was changed.'}
+$('kitCancel').onclick=cancelKit;
+$('kitCopy').onclick=()=>{if(pending)copy(pending.key,'Key')};
+$('kitDl').onclick=()=>{if(!pending)return;
+  const txt=`Password vault - account key\n\n${pending.key}\n\nTo sign in you need your username, your plain text and this key.\nKeep this file private. It is not saved in the app.\n`;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download='password-vault-key.txt';
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('Key file saved to Downloads')};
+$('kitOk').onclick=async()=>{
+  if(!pending)return;if(!$('kitSaved').checked){$('kitErr').textContent='Save your key first, then tick the box.';return}
+  const p=pending;$('kitOk').disabled=true;$('kitOk').textContent='Working…';
+  try{
+    const key=normKey(p.key);
+    if(p.kind==='create'){
+      const salt=b64(rnd(16)),k=await deriveVault(kdfIn(p.user,p.pw,3,key),salt,ITER);
+      useAcct(p.slot,p.user);vk=k;strict=true;store={vault:{salt,iter:ITER,check:await encB(k,te.encode(CHECK2)),created:Date.now(),t:Date.now(),kdf:3}};save();
+      pending=null;$('kitOv').hidden=true;$('kitKey').textContent='';await finishUnlock();
+    }else{
+      if(token)await sync();
+      const salt=b64(rnd(16)),nk=await deriveVault(kdfIn(acctName,p.n,3,key),salt,ITER),now=Date.now(),next={};
+      for(const [id,d] of Object.entries(store)){
+        if(id==='vault')continue;
+        if(d.del){next[id]={del:true,t:now,m:await encDoc(id,now,te.encode('del'),nk)};continue}
+        next[id]={...d,m:await encDoc(id,now,await decDoc(id,d),nk),t:now};
+      }
+      next.vault={salt,iter:ITER,check:await encB(nk,te.encode(CHECK2)),created:meta.created,t:now,prev:meta.salt,kdf:3};
+      store=next;vk=nk;strict=true;dec.clear();
+      if(token)await saveToken(token);
+      save();pending=null;$('kitOv').hidden=true;$('kitKey').textContent='';tfaUI();toast('Plain text and key changed');
+    }
+  }catch(e){$('kitErr').textContent='Something went wrong. Nothing was changed.'}
+  finally{$('kitOk').disabled=false;$('kitOk').textContent='Continue'}
+};
 $('cpGo').onclick=async()=>{
   const err=$('cpErr');err.textContent='';
   if(!vk){err.textContent='Unlock your vault first.';return}
-  const o=$('cpOld').value,n=$('cpNew').value,n2=$('cpNew2').value;
+  const o=$('cpOld').value,n=$('cpNew').value,n2=$('cpNew2').value,ck=normKey($('cpKey').value);
   if(!o||!n){err.textContent='Fill in all the boxes.';return}
+  if(meta.kdf===3&&!ck){err.textContent='Enter your current account key.';return}
   if(totpOn()&&!$('cpCode').value.trim()){err.textContent='Enter the code from your authenticator app.';return}
-  if(n.length<12||strength(n)<45){err.textContent='The new password is too weak. Use at least 12 characters, ideally 4+ random words.';return}
-  if(n!==n2){err.textContent="The new passwords don't match.";return}
-  if(n===o){err.textContent='The new password is the same as the old one.';return}
-  $('cpGo').disabled=true;$('cpGo').textContent='Re-locking…';
+  if(n.length<8||strength(n)<25){err.textContent='The new plain text is too simple. Use a few words, like a short sentence.';return}
+  if(n!==n2){err.textContent="The new plain texts don't match.";return}
+  $('cpGo').disabled=true;$('cpGo').textContent='Checking…';
   try{
-    const ok=await deriveVault(kdfIn(acctName,o,meta.kdf||1),meta.salt,meta.iter);
-    try{const c=td.decode(await decB(ok,meta.check));if(c!==CHECK&&c!==CHECK2)throw 0}catch(x){throw new Error('Current master password is wrong.')}
+    const ok=await deriveVault(kdfIn(acctName,o,meta.kdf||1,ck),meta.salt,meta.iter);
+    try{const c=td.decode(await decB(ok,meta.check));if(c!==CHECK&&c!==CHECK2)throw 0}catch(x){throw new Error('Current plain text or key is wrong.')}
     if(totpOn()&&!(await verifySecond(vk,$('cpCode').value.trim())))throw new Error('Wrong authenticator code. Nothing was changed.');
-    if(token)await sync();
-    const salt=b64(rnd(16)),nk=await deriveVault(kdfIn(acctName,n,2),salt,ITER),now=Date.now(),next={};
-    for(const [id,d] of Object.entries(store)){
-      if(id==='vault')continue;
-      if(d.del){next[id]={del:true,t:now,m:await encDoc(id,now,te.encode('del'),nk)};continue}
-      next[id]={...d,m:await encDoc(id,now,await decDoc(id,d),nk),t:now};
-    }
-    next.vault={salt,iter:ITER,check:await encB(nk,te.encode(CHECK2)),created:meta.created,t:now,prev:meta.salt,kdf:2};
-    store=next;vk=nk;strict=true;dec.clear();
-    if(token)await saveToken(token);
-    save();['cpOld','cpNew','cpNew2','cpCode'].forEach(i=>$(i).value='');$('cTxt').textContent='';$('cBar').style.width='0';
-    toast('Master password changed');
+    ['cpOld','cpNew','cpNew2','cpCode','cpKey'].forEach(i=>$(i).value='');$('cTxt').textContent='';$('cBar').style.width='0';
+    pending={kind:'change',n,key:genAcctKey()};showKit(pending.key);
   }catch(e){err.textContent=e.message||'Could not change it. Nothing was changed.'}
-  finally{$('cpGo').disabled=false;$('cpGo').textContent='Change master password'}
+  finally{$('cpGo').disabled=false;$('cpGo').textContent='Change plain text and key'}
 };
 // ---------- wipe this device ----------
 $('wipeGo').onclick=()=>{
@@ -568,6 +602,7 @@ $('moreOpts').onclick=()=>{$('setupAlt').hidden=!$('setupAlt').hidden};
 function newRecCodes(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return Array.from({length:8},()=>{const b=rnd(10);let s='';for(const x of b)s+=A[x%32];return s.slice(0,5)+'-'+s.slice(5)})}
 let recShown=null;
 async function tfaUI(){
+  if(vk&&meta){$('cpOldNote').hidden=meta.kdf===3;$('cpKeyWrap').hidden=meta.kdf!==3}
   $('cpCodeWrap').hidden=!totpOn();$('secCard').hidden=!vk;
   ['tfaOff','tfaSetup','tfaRec','tfaOn'].forEach(i=>$(i).hidden=true);
   const st=$('tfaStat');

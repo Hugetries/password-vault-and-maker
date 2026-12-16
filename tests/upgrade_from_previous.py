@@ -1,6 +1,6 @@
 import http.server,threading,functools,shutil,os,pyotp,time,glob,subprocess,tempfile,io,tarfile
 import sys,os;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from ghmock import api,remote,put_remote,S,TOK
+from ghmock import api,remote,put_remote,S,TOK,kit,setkey,setcpkey
 CHROME=os.environ.get('CHROME') or None
 # Serves the previous release (b3d39ed, before record binding) from a temp folder, creates a vault with it,
 # then swaps in the current files and checks the vault upgrades cleanly.
@@ -33,7 +33,7 @@ with sync_playwright() as p:
   ok('Old vault still asks to sign in (not create)',A.inner_text('#lkTitle')=='Sign in')
   ok('Update note tells you to pick a username',A.is_visible('#legacyNote'))
   ok('Old vault still asks for 2FA code',A.is_visible('#code'))
-  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.click('#useRec');A.fill('#code',rec[0]);A.click('#lkGo');W(3500)
+  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.click('#useRec');A.fill('#code',rec[0]);setkey(A);A.click('#lkGo');W(3500)
   ok('Old recovery code works after upgrade',A.is_visible('#vault'))
   ok('Entries intact after upgrade','bank' in A.inner_text('#list') and 'temp' not in A.inner_text('#list'))
   A.click('#list button[aria-label="Copy password"]');W(300);ok('Password intact',A.evaluate('navigator.clipboard.readText()')=='Old#Secret1')
@@ -41,7 +41,7 @@ with sync_playwright() as p:
   new_store=A.evaluate("localStorage.getItem(Object.keys(localStorage).find(k=>/^pwv2:.+:store$/.test(k)))");import json;ns=json.loads(new_store)
   ok('Old storage moved into the account',A.evaluate("localStorage.getItem('pwvault-store-v1')===null") and A.inner_text('#who')=='andrew')
   ok('Upgraded to strict format',ns!=json.loads(old_store) and all('m' in d for k,d in ns.items() if k!='vault'))
-  A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.click('#useRec');A.fill('#code',rec[1]);A.click('#lkGo');W(3000)
+  A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.click('#useRec');A.fill('#code',rec[1]);setkey(A);A.click('#lkGo');W(3000)
   ok('Unlock works again after upgrade',A.is_visible('#vault'))
   ok('No errors',not errs,errs)
   b.close()

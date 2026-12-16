@@ -1,7 +1,7 @@
 """Make password inside the Add/Edit panel, with site and username."""
 import sys,os,http.server,threading,functools
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from ghmock import api,S,TOK
+from ghmock import api,S,TOK,kit,setkey,setcpkey
 from playwright.sync_api import sync_playwright
 CHROME=os.environ.get('CHROME') or None
 http.server.SimpleHTTPRequestHandler.log_message=lambda *a:None
@@ -17,7 +17,7 @@ with sync_playwright() as p:
   A=dev();W=A.wait_for_timeout
   ok('No separate Make password tab',A.locator('#t-make').count()==0)
   ok('Lock screen shows no Sync & security tab',not A.is_visible('#tabs') and not A.is_visible('#t-sync'))
-  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#mp2','mango river laptop');A.click('#lkGo');W(2500)
+  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#mp2','mango river laptop');A.click('#lkGo');kit(A)
   ok('Tabs appear inside the unlocked vault',A.is_visible('#t-sync') and A.inner_text('#t-vault').strip()=='Passwords')
   A.click('#addBtn');W(200)
   ok('Maker is inside the Add password panel',A.is_visible('#mkBox') and A.is_visible('#plain'))
@@ -47,7 +47,7 @@ with sync_playwright() as p:
   A.click('#t-sync');W(200);A.click('#lockBtn');W(300)
   ok('Locking from Sync & security hides it again',not A.is_visible('#tabs') and not A.is_visible('#v-sync') and A.is_visible('#lockScr'))
   # phone Back button
-  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.click('#lkGo');W(3000)
+  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');setkey(A);A.click('#lkGo');W(3000)
   A.click('#addBtn');W(200);A.go_back();W(300)
   ok('Back closes the Add password panel',not A.is_visible('#ov') and A.is_visible('#vault'))
   A.click('#t-sync');W(200);A.go_back();W(300)
@@ -56,12 +56,12 @@ with sync_playwright() as p:
   ok('First Back on Passwords only warns',A.is_visible('#vault') and 'back again' in A.inner_text('#toast').lower())
   A.go_back();W(400)
   ok('Second Back locks',A.is_visible('#lockScr') and not A.is_visible('#vault'))
-  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.click('#lkGo');W(3000)
+  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');setkey(A);A.click('#lkGo');W(3000)
   A.click('#addBtn');A.click('#fCancel');W(200);A.click('#t-sync');A.click('#t-vault');W(200);A.go_back();W(300)
   ok('Buttons keep Back in step (Cancel, tab switches)',A.is_visible('#vault') and not A.is_visible('#ov') and 'back again' in A.inner_text('#toast').lower())
   A.click('#lockBtn');W(200)
   # mobile layout of the panel
-  M=dev({'width':390,'height':844});M.fill('#acct','andrew');M.fill('#mp','mango river laptop');M.fill('#mp2','mango river laptop');M.click('#lkGo');M.wait_for_timeout(2500)
+  M=dev({'width':390,'height':844});M.fill('#acct','andrew');M.fill('#mp','mango river laptop');M.fill('#mp2','mango river laptop');M.click('#lkGo');kit(M);M.wait_for_timeout(2500)
   M.click('#t-sync');M.click('#newKey');M.wait_for_timeout(500);M.click('#t-vault');M.click('#addBtn');M.fill('#fSite','gmail');M.fill('#fUser','andrew');M.click('#suggest');M.wait_for_timeout(1500)
   M.screenshot(path='/tmp/make_mobile.png',full_page=False);A.screenshot(path='/tmp/make_desktop.png')
   ok('Panel fits a phone screen',M.evaluate("document.documentElement.scrollWidth<=window.innerWidth"))

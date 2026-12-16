@@ -8,7 +8,7 @@ An encrypted password manager that runs in your browser and installs like an app
 
 | | |
 |---|---|
-| **Accounts** | Sign in with a **username and password**. Several people can each have their own vault on one device; the app never shows which usernames exist. |
+| **Accounts** | Sign in with **username + plain text + account key**. The plain text is easy to remember; the account key is a long random code you keep in a file or on paper, never on the phone. Several people can each have their own vault on one device. |
 | **Vault** | Save a site, username, password and note for each account, so you always know which account a password is for. Search, copy, show, edit and delete. |
 | **Make password** | Built into **Add password**: an easy plain text (like `gmail andrew`) plus your saved key always gives the same strong password. Entries made this way are tagged **Made from key**. |
 | **Two-step login** | Optional. After the master password, enter a 6-digit code from Google Authenticator or another authenticator app. Comes with 8 one-time recovery codes. |
@@ -19,10 +19,11 @@ An encrypted password manager that runs in your browser and installs like an app
 ## Getting started
 
 1. Open the link above in **Chrome** and tap **Install app**. If that button doesn't show, use **⋮ → Add to Home screen**. On Windows, use Chrome or Edge and click the install icon in the address bar.
-2. **Create account**: pick a username and a master password of at least 12 characters. A phrase of 4 or more random words works well. You need **both** to sign in, and **there is no reset**: if you forget either, nobody can open the vault.
-   *Updating from an earlier version?* Sign in with any username you like and your existing password. That username becomes your account.
-3. Add your passwords with **Add password**, or tap **Generate** for a strong random one.
-4. The phone's **Back** button closes panels and returns to Passwords. On Passwords, press Back twice to lock. Leaving the app also locks it.
+2. **Create account**: pick a username and a **plain text** you can remember (8+ characters, like `andrew swims at 7`). The app then shows your **account key** (8 groups of 4 letters and numbers). **Download the key file** or write it down, keep it somewhere only you can reach (Google Drive, USB stick, paper), tick *I saved my key* and continue.
+3. **Signing in** needs all three: username, plain text and account key. Type the key or tap **Load key file**. The key is never saved on the device. **There is no reset**: lose the plain text or the key and nobody can open the account.
+   *Updating from an earlier version?* Sign in with any username you like and your existing password (leave the key empty). Then go to **Sync & security → Change plain text and key** to get an account key.
+4. Add your passwords with **Add password**, or tap **Generate** for a strong random one.
+5. The phone's **Back** button closes panels and returns to Passwords. On Passwords, press Back twice to lock. Leaving the app also locks it.
 
 ### Make password
 1. Once: **Sync & security → Make-password key → Generate new key**. The key is saved (encrypted) in your vault and synced.
@@ -33,7 +34,7 @@ An encrypted password manager that runs in your browser and installs like an app
 1. [Create a repository](https://github.com/new?name=vault-data&visibility=private) named **vault-data** and choose **Private**.
 2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new): pick an expiry, choose **Only select repositories → vault-data**, and set **Repository permissions → Contents → Read and write**.
 3. **First device:** unlock → **Sync & security** tab → paste the token → **Connect and sync**.
-4. **Other device:** on **Create account**, type the **same username**, tap **Other options → Sync from GitHub**, paste the same token, then sign in with your password.
+4. **Other device:** on **Create account**, type the **same username**, tap **Other options → Sync from GitHub**, paste the same token, then sign in with your plain text and account key.
 
 The app refuses to sync to a public repository and stops uploading if the repository is ever made public. If you used the older secret-gist sync, the app shows a link so you can delete the old gist.
 
@@ -51,10 +52,11 @@ Unlock → **Sync & security** tab → **Turn on two-step login**. Then scan the
 | Tamper-proof records | Each record is bound to its own id and timestamp. An old copy, a copy moved to another entry, or a delete that wasn't made with your key is rejected, even if it comes from your own GitHub gist. |
 | No outside code | A strict Content-Security-Policy and self-hosted fonts mean the app talks only to GitHub's API. It won't run inside another site's frame (clickjacking protection). |
 | Two-step login | TOTP (RFC 6238). Each code works only once, and recovery codes are single-use. |
+| Account key | A random 160-bit key is mixed with the username and plain text to make the vault key. It is shown once, never stored on the device, and needed at every sign-in, so a stolen phone or a copy of the GitHub data can't be opened with the plain text alone. |
 | Accounts | Each account's data is stored under a hashed name, so the device never lists usernames. New accounts mix the username into the encryption key, so a copy of the data also needs the username. An unknown username takes as long to reject as a wrong password. |
 | Plain sign-in screen | When locked, the app shows only **Sign in** (username, password and verification code). Every failure says just *Sign-in failed*, never whether the username, password or code was wrong, and the screen doesn't mention GitHub, backups or how the vault works. Anything typed is cleared if you leave the app. |
 | Settings only inside the vault | **Sync & security** (sync, backup, two-step login, master password, wipe) only appears after you sign in. |
-| Changing the master password | Only inside the unlocked vault, and it needs the current master password **plus** your authenticator code when two-step login is on. |
+| Changing plain text and key | Only inside the unlocked vault. Needs the current plain text, the current key and your authenticator code; you get a new key. |
 | Wrong guesses | After 3 wrong master passwords or codes, you wait 5 s, then longer each time, up to 5 minutes. |
 | Less exposure | Locks **as soon as you leave the app** and after 5 minutes without use. Shown passwords hide after 20 s and the clipboard clears 30 s after a copy. |
 | Your devices | Master and entry passwords are never offered to the browser's password saver. **Remove this account from this device** deletes one account and leaves the others. |
@@ -68,11 +70,12 @@ Two rounds of VAPT found 10 weaknesses, and all are fixed. The details are in [S
 
 ## Tests
 
-174 automated checks in [`tests/`](tests/), run with Playwright against a mocked GitHub API:
+204 automated checks in [`tests/`](tests/), run with Playwright against a mocked GitHub API:
 
 | Suite | Checks | What it covers |
 |---|---|---|
 | `qa.py` | 48 | Everyday use on two devices: vault, make password, sync, backup, lock, master password change, wipe |
+| `account_key.py` | 30 | Plain text + account key: key screen, key never stored, key file, wrong/missing key, change plain text and key, synced device needs the key |
 | `accounts.py` | 22 | Accounts: separate vaults, no username leaks, same error and timing for unknown usernames, username bound into the key, per-account sync, removing one account |
 | `make_in_vault.py` | 27 | Make password inside Add/Edit, site + username, Made-from-key tag, settings only inside the unlocked vault, phone Back button, phone layout |
 | `repo_sync.py` | 21 | Private repository sync: public repos refused, conflicts, new device, old-gist notice, protected master password change |

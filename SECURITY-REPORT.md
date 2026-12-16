@@ -181,3 +181,22 @@ Sign-in is now **username + password** (+ verification code). Each account has i
 **Accepted:** creating an account with a username that already exists on the device is refused, so someone holding the device can test whether one exact username exists there. They still need the password, the code and the slow key derivation to get in.
 
 **Re-test:** 169 checks pass.
+
+## Round 6 – plain text + account key
+
+Sign-in now needs **username + plain text + account key**. The account key is 160 random bits, shown once as `XXXX-XXXX-…`, offered as a download and never written to the device. New vault keys are derived from `username \n plain text \n key` with PBKDF2-SHA256 (600,000 rounds).
+
+| Check | Result |
+|---|---|
+| Nothing is saved until the user confirms they stored the key; Cancel or leaving the app removes the key from the screen and creates nothing | Pass |
+| The key never appears in device storage, after creating, after signing in, or after changing it | Pass |
+| Missing key, wrong key, or old key after a change: all give the generic "Sign-in failed" | Pass |
+| A synced copy downloaded to a new device opens only with plain text **and** key | Pass |
+| Changing plain text and key needs the current plain text, current key and 2FA code; the old combination stops working | Pass |
+| The key file contains the key but not the username | Pass |
+
+**Effect:** the plain text can be easy to remember. Guessing it offline is no longer possible without the key, which can't be guessed (2^160 possibilities).
+
+**Trade-off:** a lost key cannot be recovered. Accounts created before this change keep working with a password only until the user switches.
+
+**Re-test:** 204 checks pass.

@@ -25,3 +25,20 @@ def api(route):
 def remote():return json.loads(S['file'])['store']
 def put_remote(st):
   S['puts']+=1;S['file']=json.dumps({'app':'password-vault','v':2,'store':st});S['sha']=_sha(S['file'])
+
+# ---- account keys: captured from the key screen, typed back in at sign-in ----
+KEYS={}
+def kit(pg,wait=3000):
+  """If the account-key screen appears (new account / changed key), remember the key and confirm it."""
+  try:pg.wait_for_selector('#kitOv',state='visible',timeout=wait)
+  except Exception:return None
+  key=pg.inner_text('#kitKey').strip()
+  u=(pg.inner_text('#who').strip() if pg.is_visible('#who') and pg.inner_text('#who').strip() else pg.input_value('#acct').strip().lower())
+  KEYS[u]=key;pg.check('#kitSaved');pg.click('#kitOk')
+  pg.wait_for_selector('#kitOv',state='hidden',timeout=30000);pg.wait_for_timeout(300)
+  return key
+def setkey(pg):
+  u=pg.input_value('#acct').strip().lower()
+  pg.evaluate("v=>{document.getElementById('akey').value=v}",KEYS.get(u,''))
+def setcpkey(pg):
+  pg.evaluate("v=>{document.getElementById('cpKey').value=v}",KEYS.get(pg.inner_text('#who').strip(),''))

@@ -1,6 +1,6 @@
 import sys,os,json,itertools,http.server,threading,functools,time,pyotp
 import sys,os;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from ghmock import api,remote,put_remote,S,TOK
+from ghmock import api,remote,put_remote,S,TOK,kit,setkey,setcpkey
 CHROME=os.environ.get('CHROME') or None
 from playwright.sync_api import sync_playwright
 import time as _t
@@ -26,10 +26,10 @@ try:
    c=b.new_context(service_workers='block',permissions=['clipboard-read','clipboard-write']);c.route('https://api.github.com/**',api)
    A=c.new_page();W=A.wait_for_timeout;A.goto(URL);W(500)
    def unlock(code=None):
-     A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.click('#lkGo');W(2500)
+     A.fill('#acct','andrew');A.fill('#mp','mango river laptop');setkey(A);A.click('#lkGo');W(2500)
      pass
    def sync():A.click('#t-sync');W(200);A.click('#syncNow');W(1800);A.click('#t-vault');W(200)
-   A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#mp2','mango river laptop');A.click('#lkGo');W(2500)
+   A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#mp2','mango river laptop');A.click('#lkGo');kit(A)
    A.click('#addBtn');A.fill('#fSite','bank');A.fill('#fPw','OldPass#1');A.click('#fSave');W(300)
    A.click('#addBtn');A.fill('#fSite','gmail');A.fill('#fPw','Gmail#1');A.click('#fSave');W(300)
    A.click('#t-sync');A.fill('#tok',TOK);A.click('#ghConnect');W(2000)
@@ -52,7 +52,7 @@ try:
    totp_old=remote()['totp']
    A.click('#t-sync');A.fill('#tfaOffCode',fresh(T));A.click('#tfaNewRec');W(1000);A.click('#recDone');W(1500);sync()
    st=remote();st['totp']=dict(totp_old,t=now()+2500);put_remote(st);sync()
-   A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.click('#useRec');A.fill('#code',rec1[1]);A.click('#lkGo');W(3000)
+   A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.click('#useRec');A.fill('#code',rec1[1]);setkey(A);A.click('#lkGo');W(3000)
    ok('Replay: old (revoked) recovery codes restored from GitHub do not work',not A.is_visible('#vault'))
    if not A.is_visible('#vault'):
      A.evaluate("localStorage.removeItem('pwvault-fail-v1')");A.click('#useRec') if 'Recovery' in A.inner_text('#codeLbl') else None;A.fill('#acct','andrew');A.fill('#mp','mango river laptop')
@@ -64,8 +64,8 @@ try:
    st=remote();st['totp']=dict(off_old,t=now()+3000);put_remote(st);sync()
    A.click('#t-sync');W(300);ok('Replay: old "2FA off" record cannot switch 2FA off again',A.inner_text('#tfaTxt').startswith('On'),A.inner_text('#tfaTxt'))
    # --- TOTP code reuse
-   A.click('#lockBtn');code=fresh(T2);A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code',code);A.click('#lkGo');W(3000)
-   A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code',code);A.click('#lkGo');W(3000)
+   A.click('#lockBtn');code=fresh(T2);A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code',code);setkey(A);A.click('#lkGo');W(3000)
+   A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code',code);setkey(A);A.click('#lkGo');W(3000)
    ok('Same 6-digit code cannot be used twice',not A.is_visible('#vault'))
    b.close()
 except Exception as e:

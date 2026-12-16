@@ -1,7 +1,7 @@
 """On-device accounts: username + password, separate vaults, nothing that reveals which accounts exist."""
 import sys,os,time,http.server,threading,functools
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from ghmock import api,S,TOK
+from ghmock import api,S,TOK,kit,setkey,setcpkey
 from playwright.sync_api import sync_playwright
 CHROME=os.environ.get('CHROME') or None
 http.server.SimpleHTTPRequestHandler.log_message=lambda *a:None
@@ -17,9 +17,9 @@ with sync_playwright() as p:
   A=dev();W=A.wait_for_timeout
   def create(u,pw):
     if A.inner_text('#lkTitle')!='Create account':A.click('#modeLink')
-    A.fill('#acct',u);A.fill('#mp',pw);A.fill('#mp2',pw);A.click('#lkGo');W(3000)
+    A.fill('#acct',u);A.fill('#mp',pw);A.fill('#mp2',pw);A.click('#lkGo');kit(A)
   def signin(u,pw,pg=None):
-    pg=pg or A;pg.fill('#acct',u);pg.fill('#mp',pw);t=time.time();pg.click('#lkGo')
+    pg=pg or A;pg.fill('#acct',u);pg.fill('#mp',pw);t=time.time();setkey(pg);pg.click('#lkGo')
     for _ in range(40):
       if pg.is_visible('#vault') or pg.inner_text('#lkErr'):break
       pg.wait_for_timeout(150)
@@ -34,7 +34,7 @@ with sync_playwright() as p:
   ok('Sign-in screen lists no accounts','andrew' not in A.inner_text('#lockScr').lower())
   create('andrew','another long password 9')
   ok('Same username cannot be created twice','already used' in A.inner_text('#lkErr'))
-  A.fill('#acct','sister');A.fill('#mp','purple ocean bicycle 42');A.fill('#mp2','purple ocean bicycle 42');A.click('#lkGo');W(3000)
+  A.fill('#acct','sister');A.fill('#mp','purple ocean bicycle 42');A.fill('#mp2','purple ocean bicycle 42');A.click('#lkGo');kit(A)
   ok('Second account created',A.is_visible('#vault') and A.inner_text('#who')=='sister')
   ok("Second account cannot see the first account's passwords",'andrew-bank' not in A.inner_text('#list'))
   A.click('#addBtn');A.fill('#fSite','sister-mail');A.fill('#fPw','S#2secret');A.click('#fSave');W(400);A.click('#lockBtn');W(300)

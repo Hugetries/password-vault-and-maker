@@ -1,6 +1,6 @@
 import json,itertools,http.server,threading,functools,base64,re,pyotp,cv2,numpy as np
 import sys,os;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from ghmock import api,remote,put_remote,S,TOK
+from ghmock import api,remote,put_remote,S,TOK,kit,setkey,setcpkey
 CHROME=os.environ.get('CHROME') or None
 from playwright.sync_api import sync_playwright
 import time as _t
@@ -24,7 +24,7 @@ with sync_playwright() as p:
     c=b.new_context(service_workers='block',permissions=['clipboard-read','clipboard-write'],viewport=vp or {'width':1100,'height':900},color_scheme=scheme);c.route('https://api.github.com/**',api)
     pg=c.new_page();pg.on('pageerror',lambda e:errs.append(str(e)));pg.on('console',lambda m:errs.append(m.text) if m.type=='error' and 'Failed to load resource' not in m.text else None);pg.goto(URL);pg.wait_for_timeout(500);return pg
   A=dev();W=A.wait_for_timeout
-  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#mp2','mango river laptop');A.click('#lkGo');W(2500)
+  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#mp2','mango river laptop');A.click('#lkGo');kit(A)
   A.click('#addBtn');A.fill('#fSite','gmail.com');A.fill('#fPw','Gm@il2026!');A.click('#fSave');W(400)
   A.click('#t-sync');W(300);ok('2FA shows Off',A.inner_text('#tfaTxt')=='Off')
   A.click('#tfaStart');W(300)
@@ -45,16 +45,16 @@ with sync_playwright() as p:
   ok('Sign-in screen asks for password and code together',A.is_visible('#mp') and A.is_visible('#code') and not A.is_visible('#vault') and A.inner_text('#lkTitle')=='Sign in')
   ok('Sign-in screen does not mention GitHub, vault or two-step',all(w not in A.inner_text('#lockScr').lower() for w in ('github','two-step','master','backup','authenticator')),A.inner_text('#lockScr'))
   A.screenshot(path='t_code.png')
-  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.click('#lkGo');W(400);ok('Code is required (generic message)',not A.is_visible('#vault') and A.inner_text('#lkErr').startswith('Sign-in failed'))
-  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code','123456');A.click('#lkGo');W(3000);e1=A.inner_text('#lkErr')
+  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');setkey(A);A.click('#lkGo');W(400);ok('Code is required (generic message)',not A.is_visible('#vault') and A.inner_text('#lkErr').startswith('Sign-in failed'))
+  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code','123456');setkey(A);A.click('#lkGo');W(3000);e1=A.inner_text('#lkErr')
   ok('Wrong code refused',not A.is_visible('#vault') and e1.startswith('Sign-in failed'),e1)
-  A.fill('#acct','andrew');A.fill('#mp','wrong password here!');A.fill('#code',fresh(totp));A.click('#lkGo');W(3000);e2=A.inner_text('#lkErr')
+  A.fill('#acct','andrew');A.fill('#mp','wrong password here!');A.fill('#code',fresh(totp));setkey(A);A.click('#lkGo');W(3000);e2=A.inner_text('#lkErr')
   ok('Wrong password gives the same message as a wrong code',e2.startswith('Sign-in failed') and 'password' not in e2.lower() and 'code' not in e2.lower(),e2)
   A.evaluate("localStorage.removeItem('pwvault-fail-v1')")
-  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code',fresh(totp));A.click('#lkGo');W(3000);ok('Right password + code unlocks',A.is_visible('#vault'))
+  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code',fresh(totp));setkey(A);A.click('#lkGo');W(3000);ok('Right password + code unlocks',A.is_visible('#vault'))
   # recovery code
-  A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.click('#useRec');A.fill('#code',recs[0].lower());A.click('#lkGo');W(3000);ok('Recovery code unlocks (any case)',A.is_visible('#vault'))
-  A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.click('#useRec');A.fill('#code',recs[0]);A.click('#lkGo');W(3000);ok('Recovery code works only once',not A.is_visible('#vault'))
+  A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.click('#useRec');A.fill('#code',recs[0].lower());setkey(A);A.click('#lkGo');W(3000);ok('Recovery code unlocks (any case)',A.is_visible('#vault'))
+  A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.click('#useRec');A.fill('#code',recs[0]);setkey(A);A.click('#lkGo');W(3000);ok('Recovery code works only once',not A.is_visible('#vault'))
   A.evaluate("localStorage.removeItem('pwvault-fail-v1')")
   # leaving the app wipes what was typed on the sign-in screen
   A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code','12')
@@ -62,11 +62,11 @@ with sync_playwright() as p:
   A.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false})")
   ok('Leaving the app clears the sign-in form',A.input_value('#mp')=='' and A.input_value('#code')=='')
   ok('Sync & security not reachable before sign-in',not A.is_visible('#tabs') and not A.is_visible('#v-sync') and A.input_value('#mkKey')=='')
-  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code',fresh(totp));A.click('#lkGo');W(3000)
+  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code',fresh(totp));setkey(A);A.click('#lkGo');W(3000)
   # sync to B, B must also ask for code
   A.click('#t-sync');A.fill('#tok',TOK);A.click('#ghConnect');W(2000)
   B=dev({'width':390,'height':844},'dark');B.click('#moreOpts');B.click('#ghFirst');B.fill('#tok1',TOK);B.fill('#acct','andrew');B.click('#tok1Go');W(1500)
-  B.fill('#acct','andrew');B.fill('#mp','mango river laptop');B.click('#lkGo');W(400);ok('Synced device also needs the code',B.is_visible('#code') and not B.is_visible('#vault') and B.inner_text('#lkErr').startswith('Sign-in failed'))
+  B.fill('#acct','andrew');B.fill('#mp','mango river laptop');setkey(B);B.click('#lkGo');W(400);ok('Synced device also needs the code',B.is_visible('#code') and not B.is_visible('#vault') and B.inner_text('#lkErr').startswith('Sign-in failed'))
   B.screenshot(path='t_code_mobile.png')
   B.fill('#code',fresh(totp));B.click('#lkGo');W(3000);ok('Synced device unlocks with code',B.is_visible('#vault'))
   # attacker removes 2FA via the repository without proof
@@ -84,7 +84,7 @@ with sync_playwright() as p:
   
   A.fill('#tfaOffCode','111111');A.click('#tfaOffGo');W(300);ok('Turn off needs right code',A.inner_text('#tfaTxt').startswith('On'))
   A.fill('#tfaOffCode',fresh(totp));A.click('#tfaOffGo');W(2500);ok('Turned off',A.inner_text('#tfaTxt')=='Off')
-  B.click('#t-sync');B.click('#syncNow');W(2000);B.click('#lockBtn');B.fill('#acct','andrew');B.fill('#mp','mango river laptop');B.click('#lkGo');W(2500)
+  B.click('#t-sync');B.click('#syncNow');W(2000);B.click('#lockBtn');B.fill('#acct','andrew');B.fill('#mp','mango river laptop');setkey(B);B.click('#lkGo');W(2500)
   ok('Real "off" spreads to other device',B.is_visible('#vault'))
   ok('No page errors',not errs,errs)
   b.close()

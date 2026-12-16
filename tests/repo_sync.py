@@ -1,7 +1,7 @@
 """Private-repository sync rules and the protected master-password change."""
 import sys,os,json,time,http.server,threading,functools,pyotp
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from ghmock import api,remote,put_remote,S,TOK
+from ghmock import api,remote,put_remote,S,TOK,kit,setkey,setcpkey
 from playwright.sync_api import sync_playwright
 CHROME=os.environ.get('CHROME') or None
 http.server.SimpleHTTPRequestHandler.log_message=lambda *a:None
@@ -23,7 +23,7 @@ with sync_playwright() as p:
     pg=c.new_page();pg.on('pageerror',lambda e:errs.append(str(e)));pg.goto(URL);pg.wait_for_timeout(500);return pg
   # device A had the old gist sync set up
   A=dev();W=A.wait_for_timeout
-  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#mp2','mango river laptop');A.click('#lkGo');W(2500)
+  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#mp2','mango river laptop');A.click('#lkGo');kit(A)
   A.click('#addBtn');A.fill('#fSite','bank');A.fill('#fPw','B@nk1234');A.click('#fSave');W(300)
   # pretend this account used the old secret-gist sync
   A.evaluate("localStorage.setItem(Object.keys(localStorage).find(k=>/^pwv2:.+:store$/.test(k)).replace(':store',':sync'),JSON.stringify({gist:'abc123',tok:'x',salt:'y'}))")
@@ -53,21 +53,21 @@ with sync_playwright() as p:
   st=remote();ok('Conflict (409) retried and saved',len([k for k in st if k.startswith('e-') and not st[k].get('del')])==3 and A.inner_text('#syncTxt')=='Synced',A.inner_text('#syncTxt'))
   # new device downloads from the repo
   B=dev();B.click('#moreOpts');B.click('#ghFirst');B.fill('#tok1',TOK);B.fill('#acct','andrew');B.click('#tok1Go');W(1500)
-  B.fill('#acct','andrew');B.fill('#mp','mango river laptop');B.click('#lkGo');W(3000)
+  B.fill('#acct','andrew');B.fill('#mp','mango river laptop');setkey(B);B.click('#lkGo');W(3000)
   ok('New device downloads from private repo',B.inner_text('#count')=='3 saved',B.inner_text('#count'))
   # protected master password change
   A.click('#t-sync');A.click('#tfaStart');W(300);T=pyotp.TOTP(A.inner_text('#tfaKey').replace(' ',''));A.fill('#tfaCode',fresh(T));A.click('#tfaConfirm');W(1000);A.click('#recDone');W(300)
   ok('Code box appears when 2FA is on',A.is_visible('#cpCodeWrap'))
-  A.fill('#cpOld','mango river laptop');A.fill('#cpNew','purple ocean bicycle 42');A.fill('#cpNew2','purple ocean bicycle 42');A.click('#cpGo');W(500)
+  A.fill('#cpOld','mango river laptop');A.fill('#cpNew','purple ocean bicycle 42');A.fill('#cpNew2','purple ocean bicycle 42');setcpkey(A);A.click('#cpGo');kit(A)
   ok('Change refused without code','authenticator' in A.inner_text('#cpErr'),A.inner_text('#cpErr'))
-  A.fill('#cpCode','123456');A.click('#cpGo');W(3000)
+  A.fill('#cpCode','123456');setcpkey(A);A.click('#cpGo');kit(A)
   ok('Change refused with wrong code, nothing changed','Wrong authenticator code' in A.inner_text('#cpErr'),A.inner_text('#cpErr'))
   A.click('#lockBtn');ok('Change master password hidden while locked',not A.is_visible('#secCard'))
-  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code',fresh(T));A.click('#lkGo');W(3000)
+  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code',fresh(T));setkey(A);A.click('#lkGo');W(3000)
   ok('Old password still works after refused change',A.is_visible('#vault'))
-  A.click('#t-sync');A.fill('#cpOld','mango river laptop');A.fill('#cpNew','purple ocean bicycle 42');A.fill('#cpNew2','purple ocean bicycle 42');A.fill('#cpCode',fresh(T));A.click('#cpGo');W(6000)
+  A.click('#t-sync');A.fill('#cpOld','mango river laptop');A.fill('#cpNew','purple ocean bicycle 42');A.fill('#cpNew2','purple ocean bicycle 42');A.fill('#cpCode',fresh(T));setcpkey(A);A.click('#cpGo');kit(A)
   ok('Change works with password + code',A.inner_text('#cpErr')=='' ,A.inner_text('#cpErr'))
-  A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','purple ocean bicycle 42');A.fill('#code',fresh(T));A.click('#lkGo');W(3000);ok('New master password accepted',A.is_visible('#vault'))
+  A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','purple ocean bicycle 42');A.fill('#code',fresh(T));setkey(A);A.click('#lkGo');W(3000);ok('New master password accepted',A.is_visible('#vault'))
   ok('No page errors',not errs,errs)
   b.close()
 srv.shutdown()
