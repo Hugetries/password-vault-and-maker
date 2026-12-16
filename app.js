@@ -1,7 +1,9 @@
 {
+if(window.top!==window.self)throw new Error('Refusing to run inside a frame'); // anti-clickjacking: page stays hidden
+document.getElementById('noframe').remove();
 const $=id=>document.getElementById(id);
 const te=new TextEncoder(),td=new TextDecoder();
-const FAIL='pwvault-fail-v1',ITER=600000,CHECK='vault-ok-v1',LOCK_MS=5*60*1000,STORE='pwvault-store-v1',SYNC='pwvault-sync-v1',GFILE='password-vault.json';
+const PREV='pwvault-prev-v1',FAIL='pwvault-fail-v1',ITER=600000,CHECK='vault-ok-v1',LOCK_MS=5*60*1000,STORE='pwvault-store-v1',SYNC='pwvault-sync-v1',GFILE='password-vault.json';
 const b64=u=>{let s='';for(const b of u)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const unb64=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
 const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
@@ -20,12 +22,12 @@ function genPw(L=20){for(;;){const r=pick(rnd(512),L);if(r)return r}}
 const ICON={copy:'<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',eyeoff:'<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',key:'<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3M15 8l2 2"/>',edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>',trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'};
 const svg=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 let toastT;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),1800)}
-let clipT=null;
+let clipT=null,clipAt=0;
 function clearClip(){clearTimeout(clipT);if(clipT){clipT=null;try{navigator.clipboard.writeText('').catch(()=>{})}catch(e){}}}
 async function copy(text,what){
   try{await navigator.clipboard.writeText(text)}catch(e){toast('Copy failed');return}
   if(what==='Username'){toast('Username copied');return}
-  clearTimeout(clipT);clipT=setTimeout(clearClip,30000);toast(what+' copied · clears in 30s');
+  clearTimeout(clipT);clipAt=Date.now()+30000;clipT=setTimeout(clearClip,30000);toast(what+' copied · clears in 30s');
 }
 const toggle=(inp,btn)=>{$(btn).onclick=()=>{const i=$(inp),s=i.type==='password';i.type=s?'text':'password';$(btn).textContent=s?'Hide':'Show'}};
 toggle('mp','mpShow');toggle('fPw','fPwShow');toggle('plain','plainShow');toggle('mkKey','mkKeyShow');
@@ -49,9 +51,34 @@ $('cpNew').addEventListener('input',()=>showStr($('cpNew').value,'cBar','cTxt'))
 function tab(t){['vault','make','sync'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k===t);$('v-'+k).hidden=k!==t})}
 $('t-vault').onclick=()=>tab('vault');$('t-make').onclick=()=>tab('make');$('t-sync').onclick=()=>tab('sync');
 
+// ---------- validation of anything loaded from storage, backups or GitHub ----------
+const MAXB=5*1024*1024,B64=/^[A-Za-z0-9_-]+$/,IDRE=/^(vault|mkkey|e-[A-Za-z0-9_-]{1,40})$/;
+const s64=(v,max)=>typeof v==='string'&&v.length>0&&v.length<=max&&B64.test(v);
+const num=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
+function cleanT(t){const lim=Date.now()+300000;return num(t)?Math.min(t,lim):0}
+function validVault(v){
+  if(!v||typeof v!=='object')return null;
+  let salt;try{salt=s64(v.salt,64)&&unb64(v.salt)}catch(e){return null}
+  if(!salt||salt.length<16||!Number.isInteger(v.iter)||v.iter<100000||v.iter>10000000||!s64(v.check,200))return null;
+  const o={salt:v.salt,iter:v.iter,check:v.check,created:num(v.created)?v.created:0,t:cleanT(v.t)};
+  if(v.prev!==undefined){if(!s64(v.prev,64))return null;o.prev=v.prev}
+  return o;
+}
+function sanitize(src){
+  const out=Object.create(null);if(!src||typeof src!=='object'||Array.isArray(src))return {};
+  for(const id of Object.keys(src)){
+    if(!IDRE.test(id))continue;const d=src[id];if(!d||typeof d!=='object')continue;
+    if(id==='vault'){const v=validVault(d);if(v)out.vault=v;continue}
+    if(d.del===true){out[id]={del:true,t:cleanT(d.t)};continue}
+    if(id==='mkkey'){if(s64(d.m,400))out[id]={m:d.m,t:cleanT(d.t)};continue}
+    if(s64(d.p,8000)&&s64(d.m,20000))out[id]={p:d.p,m:d.m,t:cleanT(d.t)};
+  }
+  return Object.assign({},out);
+}
+
 // ---------- local store (with delete markers so sync can spread deletions) ----------
 const readJ=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
-let store=readJ(STORE,{}),meta=null,vk=null,docs=[],keyDoc=null,savedKey=null;
+let store=sanitize(readJ(STORE,{})),meta=null,vk=null,docs=[],keyDoc=null,savedKey=null;
 let dec=new Map(),open=new Set(),details=new Set(),editId=null,armed=null,lockT=null,keyArm=false;
 function save(fromSync){localStorage.setItem(STORE,JSON.stringify(store));refresh();if(!fromSync)queueSync()}
 function setDoc(id,d){store[id]=d;save()}
@@ -62,7 +89,7 @@ function refresh(){
   keyDoc=store.mkkey&&!store.mkkey.del?store.mkkey:null;
   if(vk){decryptAll().then(()=>{loadKey();render()})}else showLock();
 }
-addEventListener('storage',e=>{if(e.key===STORE){store=readJ(STORE,{});refresh()}});
+addEventListener('storage',e=>{if(e.key===STORE){store=sanitize(readJ(STORE,{}));refresh()}});
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
 // ---------- lock screen ----------
@@ -75,14 +102,15 @@ function showLock(){
   syncUI();
 }
 function lock(){
-  clearClip();vk=null;token=null;savedKey=null;dec.clear();open.clear();details.clear();editId=null;armed=null;closeForm();
+  vk=null;token=null;savedKey=null;dec.clear();open.clear();details.clear();editId=null;armed=null;closeForm();
   ['mp','mp2','fPw','fSite','fUser','fNote','q','mkKey','plain','tok','cpOld','cpNew','cpNew2','wipeTxt'].forEach(i=>$(i).value='');
   $('outPw').textContent='—';$('bar').style.width='0';$('list').replaceChildren();keyNote();tab('vault');showLock();
 }
 $('lockBtn').onclick=lock;
 function bump(){if(!vk)return;clearTimeout(lockT);lockT=setTimeout(lock,LOCK_MS)}
 ['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump,{passive:true}));
-document.addEventListener('visibilitychange',()=>{if(!vk)return;if(document.hidden){clearTimeout(lockT);lockT=setTimeout(lock,60000)}else{bump();queueSync(300)}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(vk)lock()}else if(clipT&&Date.now()>clipAt)clearClip()});
+addEventListener('pagehide',()=>{if(vk)lock()});
 
 $('lkForm').onsubmit=async e=>{
   e.preventDefault();$('lkErr').textContent='';
@@ -98,8 +126,14 @@ $('lkForm').onsubmit=async e=>{
       const salt=b64(rnd(16)),k=await deriveVault(pw,salt,ITER);
       vk=k;store.vault={salt,iter:ITER,check:await encB(k,te.encode(CHECK)),created:Date.now(),t:Date.now()};save();
     }else{
-      const k=await deriveVault(pw,meta.salt,meta.iter);
-      try{if(td.decode(await decB(k,meta.check))!==CHECK)throw 0}catch(x){
+      const tryKey=async v=>{try{const k=await deriveVault(pw,v.salt,v.iter);return td.decode(await decB(k,v.check))===CHECK?k:null}catch(e){return null}};
+      let k=null;
+      if(pendingRemote){
+        k=await tryKey(pendingRemote.vault);
+        if(k){localStorage.setItem(PREV,JSON.stringify(store));store=pendingRemote;pendingRemote=null;paused=false;save(true)}
+        else{k=await tryKey(meta);if(k){pendingRemote=null;paused=true;setSync('bad','Sync paused');setTimeout(()=>toast('GitHub has a vault this password cannot open. Sync is paused to protect this device.'),400)}}
+      }else k=await tryKey(meta);
+      try{if(!k)throw 0}catch(x){
         fl.n++;if(fl.n>=3)fl.until=Date.now()+Math.min(300000,5000*2**(fl.n-3));localStorage.setItem(FAIL,JSON.stringify(fl));
         throw new Error(fl.n>=3?`Wrong master password. Wait ${Math.ceil((fl.until-Date.now())/1000)} seconds before trying again.`:'Wrong master password');
       }
@@ -230,7 +264,7 @@ $('toVault').onclick=()=>{
 };
 
 // ---------- GitHub gist sync ----------
-let token=null,syncing=false,again=false,syncQ,lastOk=0,syncState={s:'off',t:'Not connected'};
+let pendingRemote=null,paused=false,token=null,syncing=false,again=false,syncQ,lastOk=0,syncState={s:'off',t:'Not connected'};
 const cfg=()=>readJ(SYNC,{});const setCfg=c=>localStorage.setItem(SYNC,JSON.stringify(c));
 async function gh(path,opt={},tk=token){
   const r=await fetch('https://api.github.com'+path,{...opt,headers:{Authorization:'Bearer '+tk,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
@@ -252,10 +286,11 @@ async function findGist(tk){
 async function remoteStore(g,tk){
   const f=g.files[GFILE];let txt=f.content;
   if(f.truncated){const r=await fetch(f.raw_url);txt=await r.text()}
-  const j=JSON.parse(txt);return j&&j.store||{};
+  if(txt.length>MAXB)throw new Error('The copy on GitHub is too large. Something is wrong with it.');
+  const j=JSON.parse(txt);return sanitize(j&&j.store);
 }
 function merge(a,b){
-  const out={...a};
+  a=sanitize(a);b=sanitize(b);const out={...a};
   for(const [id,d] of Object.entries(b)){
     if(id==='vault'){if(!out.vault)out.vault=d;continue}
     const x=out[id];if(!x||(d.t||0)>(x.t||0))out[id]=d;
@@ -274,19 +309,19 @@ function syncUI(){
 }
 function queueSync(ms=1500){if(!token)return;clearTimeout(syncQ);syncQ=setTimeout(sync,ms)}
 async function sync(){
-  if(!token||!vk)return;
+  if(!token||!vk||paused)return;
   if(syncing){again=true;return}
   syncing=true;setSync('busy','Syncing…');
   try{
     const c=cfg();let g=await findGist(token),rs=g?await remoteStore(g,token):null;
     let overwrite=false;
     if(rs&&rs.vault&&store.vault&&rs.vault.salt!==store.vault.salt&&rs.vault.prev===store.vault.salt&&(rs.vault.t||0)>(store.vault.t||0)){
-      const tk=token;store=rs;save(true);setSync('ok','Synced');lock();pendingTok=tk;
-      $('lkErr').textContent='Your master password was changed on another device. Unlock with the new one.';return;
+      const tk=token;pendingRemote=rs;lock();pendingTok=tk;setSync('busy','Waiting for new password');
+      $('lkErr').textContent='Your master password was changed on another device. Enter the NEW master password. (Your current one still opens this device if you did not change it.)';return;
     }
     if(rs&&rs.vault&&store.vault&&rs.vault.salt!==store.vault.salt&&store.vault.prev===rs.vault.salt)overwrite=true;
     else if(rs&&rs.vault&&store.vault&&rs.vault.salt!==store.vault.salt){
-      if(!live(store)){store=rs;save(true);setSync('ok','Synced');lock();toast('Downloaded your vault from GitHub');$('lkErr').textContent='Your vault was downloaded from GitHub. Unlock it with its master password.';return}
+      if(!live(store)&&!store.mkkey){localStorage.setItem(PREV,JSON.stringify(store));store=rs;save(true);setSync('ok','Synced');lock();toast('Downloaded your vault from GitHub');$('lkErr').textContent='Your vault was downloaded from GitHub. Unlock it with its master password.';return}
       throw new Error('GitHub has a different vault. Disconnect, or export and clear this one first.');
     }
     const merged=rs&&!overwrite?merge(store,rs):store;
@@ -314,7 +349,7 @@ async function loadToken(){
 $('ghConnect').onclick=async()=>{
   const tk=$('tok').value.trim();if(!tk){toast('Paste your GitHub token first');return}
   $('ghConnect').disabled=true;setSync('busy','Checking token…');
-  try{const u=await gh('/user',{},tk);if(!u)throw new Error('Token not accepted');await saveToken(tk);token=tk;$('tok').value='';toast('Connected as '+u.login);await sync()}
+  try{paused=false;const u=await gh('/user',{},tk);if(!u)throw new Error('Token not accepted');await saveToken(tk);token=tk;$('tok').value='';toast('Connected as '+u.login);await sync()}
   catch(e){setSync('bad',e.auth?'Token not accepted':'Could not reach GitHub');toast(e.auth?'GitHub did not accept that token':'Could not reach GitHub. Check your connection.')}
   finally{$('ghConnect').disabled=false;syncUI()}
 };
@@ -369,7 +404,7 @@ $('cpGo').onclick=async()=>{
 // ---------- wipe this device ----------
 $('wipeGo').onclick=()=>{
   if($('wipeTxt').value.trim()!=='DELETE'){toast('Type DELETE to confirm');return}
-  [STORE,SYNC,FAIL].forEach(k=>localStorage.removeItem(k));store={};lock();refresh();tab('vault');toast('This device was wiped');
+  [STORE,SYNC,FAIL,PREV].forEach(k=>localStorage.removeItem(k));store={};lock();refresh();tab('vault');toast('This device was wiped');
 };
 
 // ---------- backup ----------
@@ -382,13 +417,15 @@ $('expBtn').onclick=()=>{
 let impArm=null;
 async function doImport(e){
   const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(f.size>MAXB){$('bkMsg').textContent='That file is too large to be a vault backup.';$('lkErr').textContent=vk?'':'That file is too large to be a vault backup.';return}
   try{
-    const j=JSON.parse(await f.text());if(j.app!=='password-vault'||!j.store||!j.store.vault)throw 0;
+    const raw=JSON.parse(await f.text());if(raw.app!=='password-vault')throw 0;
+    const j={store:sanitize(raw.store)};if(!j.store.vault)throw 0;
     if(meta&&j.store.vault.salt!==meta.salt){
       if(impArm!==f.name){impArm=f.name;$('bkMsg').textContent="This backup is from a different vault. Importing replaces everything here, and you'll unlock with that backup's master password. Choose the file again to confirm.";return}
       store=j.store;
     }else store=merge(store,j.store);
-    impArm=null;$('bkMsg').textContent='';save();lock();tab('vault');toast('Backup imported');$('lkErr').textContent='Backup imported. Unlock with your master password.';
+    impArm=null;$('bkMsg').textContent='';localStorage.setItem(PREV,JSON.stringify(readJ(STORE,{})));save();lock();tab('vault');toast('Backup imported');$('lkErr').textContent='Backup imported. Unlock with your master password.';
   }catch(x){const m="That file isn't a vault backup.";$('bkMsg').textContent=m;$('lkErr').textContent=vk?'':m}
 }
 $('impFile').onchange=doImport;$('impFile2').onchange=doImport;

@@ -10,6 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
+<style id="noframe">body{display:none!important}</style>
 <style>
 @font-face{font-family:Manrope;font-weight:400;font-display:swap;src:url(fonts/manrope-400.woff2) format('woff2')}
 @font-face{font-family:Manrope;font-weight:500;font-display:swap;src:url(fonts/manrope-500.woff2) format('woff2')}
@@ -104,9 +105,9 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
       <h2 id="lkTitle">Loading your vault…</h2>
       <p id="lkText">One moment.</p>
       <form id="lkForm" hidden>
-        <label class="f">Master password<span class="in"><input id="mp" type="password" autocomplete="current-password"><button type="button" id="mpShow">Show</button></span></label>
+        <label class="f">Master password<span class="in"><input id="mp" type="password" autocomplete="off"><button type="button" id="mpShow">Show</button></span></label>
         <div id="strWrap" hidden class="str"><div class="sbar"><i id="sBar"></i></div><span id="sTxt"></span></div>
-        <label class="f" id="mp2Wrap" hidden>Type it again<span class="in"><input id="mp2" type="password" autocomplete="new-password"></span></label>
+        <label class="f" id="mp2Wrap" hidden>Type it again<span class="in"><input id="mp2" type="password" autocomplete="off"></span></label>
         <ul id="setupNotes" hidden><li>Use a long phrase of 4 or more random words (at least 12 characters).</li><li>There is no reset. If you forget it, nobody can open your vault.</li></ul>
         <div class="err" id="lkErr" role="alert"></div>
         <button class="btn pri" id="lkGo" type="submit">Unlock</button>
@@ -259,10 +260,10 @@ input[type=range]{width:100%;accent-color:var(--ink);height:40px}
       <h2>Change master password</h2>
       <p>Re-locks every saved password and key with a new master password. Your other synced devices will ask for the new one.</p>
       <div id="cpBox" style="display:grid;gap:12px">
-        <label class="f">Current master password<span class="in"><input id="cpOld" type="password" autocomplete="current-password"></span></label>
-        <label class="f">New master password<span class="in"><input id="cpNew" type="password" autocomplete="new-password"></span></label>
+        <label class="f">Current master password<span class="in"><input id="cpOld" type="password" autocomplete="off"></span></label>
+        <label class="f">New master password<span class="in"><input id="cpNew" type="password" autocomplete="off"></span></label>
         <div class="str"><div class="sbar"><i id="cBar"></i></div><span id="cTxt"></span></div>
-        <label class="f">Type the new one again<span class="in"><input id="cpNew2" type="password" autocomplete="new-password"></span></label>
+        <label class="f">Type the new one again<span class="in"><input id="cpNew2" type="password" autocomplete="off"></span></label>
         <div class="err" id="cpErr" role="alert"></div>
         <button class="btn pri" id="cpGo" type="button">Change master password</button>
       </div>
@@ -278,7 +279,7 @@ input[type=range]{width:100%;accent-color:var(--ink);height:40px}
       <ol>
         <li>Each password has its own <b>AES-256-GCM</b> key; every key is locked by your master password (<b>PBKDF2-SHA256, 600,000 rounds</b>).</li>
         <li>Nothing readable is stored or uploaded, and the app loads no outside scripts (strict <b>Content-Security-Policy</b>).</li>
-        <li>Auto-locks after <b>5 minutes</b>, or <b>1 minute</b> in the background. Shown passwords hide after <b>20 seconds</b>; copied ones are cleared from the clipboard after <b>30 seconds</b>.</li>
+        <li>Locks <b>as soon as you leave the app</b>, and after <b>5 minutes</b> without use. Shown passwords hide after <b>20 seconds</b>; copied ones are cleared from the clipboard after <b>30 seconds</b>.</li>
         <li>Wrong master passwords slow down further tries.</li>
       </ol>
     </section>
@@ -299,7 +300,7 @@ input[type=range]{width:100%;accent-color:var(--ink);height:40px}
     <h2 id="fTitle">Add password</h2>
     <label class="f">Site or app<span class="in"><input id="fSite" placeholder="gmail.com" autocomplete="off"></span></label>
     <label class="f">Username or email<span class="in"><input id="fUser" autocomplete="off"></span></label>
-    <label class="f">Password<span class="in"><input id="fPw" type="password" autocomplete="new-password" class="mono"><button type="button" id="fPwShow">Show</button><button type="button" id="fGen">Generate</button></span></label>
+    <label class="f">Password<span class="in"><input id="fPw" type="password" autocomplete="off" class="mono"><button type="button" id="fPwShow">Show</button><button type="button" id="fGen">Generate</button></span></label>
     <label class="f">Note (optional)<span class="in"><textarea id="fNote" rows="2"></textarea></span></label>
     <div class="err" id="fErr" role="alert"></div>
     <div class="row"><button class="btn" type="button" id="fCancel">Cancel</button><button class="btn pri" type="submit" id="fSave">Save</button></div>

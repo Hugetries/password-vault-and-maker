@@ -20,8 +20,10 @@ Encrypted password vault and password maker. Each password gets its own AES-256 
 - **Strict Content-Security-Policy:** only the app's own scripts run, and it talks to nothing except GitHub's API. Fonts are self-hosted, so there are no third-party requests.
 - **Master password rules:** at least 12 characters with a strength check. It can be changed later; synced devices are told to unlock with the new one.
 - **Slow-down on wrong guesses:** after 3 wrong master passwords the app makes you wait, doubling each time up to 5 minutes. (The real protection is the 600,000-round key derivation.)
-- **Less exposure:** auto-lock after 5 minutes (1 minute in the background), shown passwords hide after 20 seconds, copied passwords are cleared from the clipboard after 30 seconds.
+- **Less exposure:** locks as soon as you leave the app and after 5 minutes without use, shown passwords hide after 20 seconds, copied passwords are cleared from the clipboard after 30 seconds.
 - **Wipe this device:** removes the vault and sync settings from one device without touching GitHub or your other devices.
+
+- **Tested:** see [SECURITY-REPORT.md](SECURITY-REPORT.md) for the VAPT results and [tests/](tests/) for the attack and regression suites.
 
 ## How data is stored
 
