@@ -110,12 +110,12 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
       <p id="legacyNote" hidden style="background:var(--soft);border-radius:12px;padding:10px 12px;color:var(--ink);font-size:14px">App updated: accounts are here. Sign in with <b>any username you choose</b> and your existing password. That username becomes your account.</p>
       <form id="lkForm" hidden>
         <label class="f">Username<span class="in"><input id="acct" autocomplete="off" autocapitalize="none" spellcheck="false"></span></label>
-        <label class="f"><span id="mpLbl">Password</span><span class="in"><input id="mp" type="password" autocomplete="off"><button type="button" id="mpShow">Show</button></span></label>
+        <label class="f"><span id="mpLbl">Password</span><span class="in"><input id="mp" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" id="mpShow">Show</button></span></label>
         <div id="strWrap" hidden class="str"><div class="sbar"><i id="sBar"></i></div><span id="sTxt"></span></div>
-        <label class="f" id="mp2Wrap" hidden>Type it again<span class="in"><input id="mp2" type="password" autocomplete="off"></span></label>
+        <label class="f" id="mp2Wrap" hidden>Type it again<span class="in"><input id="mp2" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></span></label>
         <ul id="setupNotes" hidden><li>After this, the app makes your <b>account key</b>. You need username + plain text + key every time you sign in.</li><li>Use a long phrase of 4 or more random words (at least 12 characters).</li><li>You need both the username and the password to sign in, so remember both.</li><li>There is no reset. If you forget it, nobody can open your vault.</li></ul>
         <div id="keyWrap" hidden style="display:grid;gap:8px">
-          <label class="f">Account key<small>From your key file. It is never saved on this device.</small><span class="in"><input id="akey" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" class="mono"><button type="button" id="akeyShow">Show</button></span></label>
+          <label class="f">Account key<small>From your key file. It is never saved on this device.</small><span class="in"><input id="akey" type="password" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" class="mono"><button type="button" id="akeyShow">Show</button></span></label>
           <label class="btn ghost" style="justify-self:start;min-height:36px;padding:0 4px;border:0"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Load key file<input id="akeyFile" type="file" accept=".txt,text/plain" hidden></label>
         </div>
         <div id="codeWrap" hidden style="display:grid;gap:8px">
@@ -271,11 +271,11 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
       <p id="cpOldNote" class="err" style="color:var(--ink)" hidden>This account still signs in with a password only. Change it here to switch to plain text + account key.</p>
       <p>Gives you a new plain text and a new account key, and re-locks everything with them. Needs your current plain text, key and, if two-step login is on, your authenticator code. Your other synced devices will ask for the new ones.</p>
       <div id="cpBox" style="display:grid;gap:12px">
-        <label class="f">Current plain text (or old password)<span class="in"><input id="cpOld" type="password" autocomplete="off"></span></label>
-        <label class="f" id="cpKeyWrap">Current account key<span class="in"><input id="cpKey" type="password" autocomplete="off" class="mono"></span></label>
-        <label class="f">New plain text<span class="in"><input id="cpNew" type="password" autocomplete="off"></span></label>
+        <label class="f">Current plain text (or old password)<span class="in"><input id="cpOld" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></span></label>
+        <label class="f" id="cpKeyWrap">Current account key<span class="in"><input id="cpKey" type="password" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" class="mono"></span></label>
+        <label class="f">New plain text<span class="in"><input id="cpNew" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></span></label>
         <div class="str"><div class="sbar"><i id="cBar"></i></div><span id="cTxt"></span></div>
-        <label class="f">Type the new one again<span class="in"><input id="cpNew2" type="password" autocomplete="off"></span></label>
+        <label class="f">Type the new one again<span class="in"><input id="cpNew2" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></span></label>
         <label class="f" id="cpCodeWrap" hidden>Code from your authenticator app<small>Or a recovery code. Needed because two-step login is on.</small><span class="in"><input id="cpCode" inputmode="numeric" autocomplete="one-time-code" class="mono"></span></label>
         <div class="err" id="cpErr" role="alert"></div>
         <button class="btn pri" id="cpGo" type="button">Change plain text and key</button>

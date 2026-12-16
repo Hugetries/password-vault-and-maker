@@ -17,7 +17,7 @@ const kdfIn=(user,pw,kdf,key)=>kdf===3?normUser(user)+'\n'+pw+'\n'+(key||''):kdf
 // account key: 160 random bits, shown once, never stored on the device
 const KEYRE=/[A-Z2-7]{4}(?:-[A-Z2-7]{4}){7}/;
 function genAcctKey(){return b32enc(rnd(20)).match(/.{4}/g).join('-')}
-function normKey(v){const m=(v||'').toUpperCase().replace(/[^A-Z2-7]/g,'');return m.length===32?m:''}
+function normKey(v){const m=(v||'').toUpperCase().replace(/0/g,'O').replace(/1/g,'I').replace(/8/g,'B').replace(/[^A-Z2-7]/g,'');return m.length===32?m:''}   // 0/1/8 never appear in a key: read them as O/I/B
 const accountsExist=()=>Object.keys(localStorage).some(k=>/^pwv2:.+:store$/.test(k))||!!(()=>{try{return JSON.parse(localStorage.getItem(L_STORE)).vault}catch(e){return null}})();
 const legacyExists=()=>{try{return !!JSON.parse(localStorage.getItem(L_STORE)).vault}catch(e){return false}};
 const b64=u=>{let s='';for(const b of u)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
@@ -200,7 +200,9 @@ $('lkForm').onsubmit=async e=>{
       let st=sanitize(readJ(akey(slot,'store'),{})),legacy=false;
       if(!st.vault&&legacyExists()){st=sanitize(readJ(L_STORE,{}));legacy=true}
       const typedKey=normKey($('akey').value);
-      const tryKey=async v=>{try{const k=await deriveVault(kdfIn(user,pw,v.kdf||1,typedKey),v.salt,v.iter),c=td.decode(await decB(k,v.check));if(c===CHECK2){strict=true;return k}if(c===CHECK){strict=false;return k}return null}catch(e){return null}};
+      if($('akey').value.trim()&&!typedKey)throw new Error('That account key is incomplete. It has 32 letters and numbers in 8 groups of 4.');
+      const tryKey1=async(v,p)=>{try{const k=await deriveVault(kdfIn(user,p,v.kdf||1,typedKey),v.salt,v.iter),c=td.decode(await decB(k,v.check));if(c===CHECK2){strict=true;return k}if(c===CHECK){strict=false;return k}return null}catch(e){return null}};
+      const tryKey=async v=>(await tryKey1(v,pw))||(pw!==pw.trim()&&pw.trim()?await tryKey1(v,pw.trim()):null);   // phone keyboards may add a space
       if(!st.vault){await deriveVault(pw,DUMMY,ITER);throw fail()}   // same delay whether or not the username exists
       let k=null,adopt=null;
       if(pendingRemote&&pendingSlot===slot&&!legacy){
