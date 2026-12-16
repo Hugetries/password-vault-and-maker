@@ -1,5 +1,14 @@
 import json,itertools,http.server,threading,functools,base64,re,pyotp,cv2,numpy as np
 from playwright.sync_api import sync_playwright
+import time as _t
+_used={}
+def fresh(T):
+  k=T.secret
+  while True:
+    st=int(_t.time()//30)
+    if _used.get(k,-1)<st:_used[k]=st;return T.at(_t.time())
+    _t.sleep(30-_t.time()%30+0.3)
+
 http.server.SimpleHTTPRequestHandler.log_message=lambda *a:None
 h=functools.partial(http.server.SimpleHTTPRequestHandler,directory=__import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)),'..'))
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),h);threading.Thread(target=srv.serve_forever,daemon=True).start()
@@ -36,7 +45,7 @@ with sync_playwright() as p:
   ok('QR code decodes to correct otpauth link',data.startswith('otpauth://totp/') and 'secret='+key in data,data)
   A.screenshot(path='t_setup.png',full_page=True)
   A.fill('#tfaCode','000000');A.click('#tfaConfirm');W(300);ok('Wrong setup code refused','not right' in A.inner_text('#tfaErr'))
-  totp=pyotp.TOTP(key);A.fill('#tfaCode',totp.now());A.click('#tfaConfirm');W(800)
+  totp=pyotp.TOTP(key);A.fill('#tfaCode',fresh(totp));A.click('#tfaConfirm');W(800)
   recs=A.inner_text('#recList').split();ok('8 recovery codes shown',len(recs)==8 and all(re.fullmatch('[A-Z2-9]{5}-[A-Z2-9]{5}',r) for r in recs),recs)
   A.screenshot(path='t_rec.png',full_page=True)
   A.click('#recDone');W(300);ok('Status On',A.inner_text('#tfaTxt').startswith('On · 8'),A.inner_text('#tfaTxt'))
@@ -46,7 +55,7 @@ with sync_playwright() as p:
   ok('After master password: code step, vault still hidden',A.is_visible('#codeForm') and not A.is_visible('#vault'))
   A.screenshot(path='t_code.png')
   A.fill('#code','123456');A.click('#codeGo');W(400);ok('Wrong code refused',not A.is_visible('#vault') and 'Wrong code' in A.inner_text('#codeErr'))
-  A.fill('#code',totp.now());A.click('#codeGo');W(1500);ok('Right code unlocks',A.is_visible('#vault'))
+  A.fill('#code',fresh(totp));A.click('#codeGo');W(1500);ok('Right code unlocks',A.is_visible('#vault'))
   # recovery code
   A.click('#lockBtn');A.fill('#mp','mango river laptop');A.click('#lkGo');W(2500)
   A.click('#useRec');A.fill('#code',recs[0].lower());A.click('#codeGo');W(1500);ok('Recovery code unlocks (any case)',A.is_visible('#vault'))
@@ -60,13 +69,13 @@ with sync_playwright() as p:
   # code step cannot be skipped by tab switching
   A.fill('#mp','mango river laptop');A.click('#lkGo');W(2500);A.click('#t-make');W(200)
   ok('Make password has no key while code pending',A.input_value('#mkKey')=='')
-  A.click('#t-vault');A.fill('#code',totp.now());A.click('#codeGo');W(1500)
+  A.click('#t-vault');A.fill('#code',fresh(totp));A.click('#codeGo');W(1500)
   # sync to B, B must also ask for code
   A.click('#t-sync');A.fill('#tok',TOK);A.click('#ghConnect');W(2000)
   B=dev({'width':390,'height':844},'dark');B.click('#ghFirst');B.fill('#tok1',TOK);B.click('#tok1Go');W(1500)
   B.fill('#mp','mango river laptop');B.click('#lkGo');W(2500);ok('Synced device also asks for code',B.is_visible('#codeForm'))
   B.screenshot(path='t_code_mobile.png')
-  B.fill('#code',totp.now());B.click('#codeGo');W(2500);ok('Synced device unlocks with code',B.is_visible('#vault'))
+  B.fill('#code',fresh(totp));B.click('#codeGo');W(2500);ok('Synced device unlocks with code',B.is_visible('#vault'))
   # attacker removes 2FA via gist without proof
   g=list(GISTS.values())[-1];gs=json.loads(g['files']['password-vault.json']['content'])
   gs['store']['totp']={'del':True,'t':int(__import__('time').time()*1000)+1000};g['files']['password-vault.json']['content']=json.dumps(gs)
@@ -77,11 +86,11 @@ with sync_playwright() as p:
   A.click('#syncNow');W(2000);A.click('#t-vault');A.click('#t-sync');W(500)
   ok('Forged 2FA secret from GitHub ignored',A.inner_text('#tfaTxt').startswith('On'),A.inner_text('#tfaTxt'))
   # new recovery codes
-  A.fill('#tfaOffCode',totp.now());A.click('#tfaNewRec');W(800);r2=A.inner_text('#recList').split();ok('New recovery codes',len(r2)==8 and r2[0]!=recs[0]);A.click('#recDone')
+  A.fill('#tfaOffCode',fresh(totp));A.click('#tfaNewRec');W(800);r2=A.inner_text('#recList').split();ok('New recovery codes',len(r2)==8 and r2[0]!=recs[0]);A.click('#recDone')
   # turn off on A, spreads to B
-  import time;time.sleep(31)  # fresh code window
+  
   A.fill('#tfaOffCode','111111');A.click('#tfaOffGo');W(300);ok('Turn off needs right code',A.inner_text('#tfaTxt').startswith('On'))
-  A.fill('#tfaOffCode',totp.now());A.click('#tfaOffGo');W(2500);ok('Turned off',A.inner_text('#tfaTxt')=='Off')
+  A.fill('#tfaOffCode',fresh(totp));A.click('#tfaOffGo');W(2500);ok('Turned off',A.inner_text('#tfaTxt')=='Off')
   B.click('#t-sync');B.click('#syncNow');W(2000);B.click('#lockBtn');B.fill('#mp','mango river laptop');B.click('#lkGo');W(2500)
   ok('Real "off" spreads to other device',B.is_visible('#vault'))
   ok('No page errors',not errs,errs)

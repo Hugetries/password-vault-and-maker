@@ -3,13 +3,29 @@ if(window.top!==window.self)throw new Error('Refusing to run inside a frame'); /
 document.getElementById('noframe').remove();
 const $=id=>document.getElementById(id);
 const te=new TextEncoder(),td=new TextDecoder();
-const PREV='pwvault-prev-v1',FAIL='pwvault-fail-v1',ITER=600000,CHECK='vault-ok-v1',LOCK_MS=5*60*1000,STORE='pwvault-store-v1',SYNC='pwvault-sync-v1',GFILE='password-vault.json';
+const PREV='pwvault-prev-v1',FAIL='pwvault-fail-v1',ITER=600000,CHECK='vault-ok-v1',CHECK2='vault-ok-v2',LOCK_MS=5*60*1000,STORE='pwvault-store-v1',SYNC='pwvault-sync-v1',GFILE='password-vault.json';
 const b64=u=>{let s='';for(const b of u)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const unb64=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
 const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
 const aesKey=(raw,use)=>crypto.subtle.importKey('raw',raw,'AES-GCM',false,use);
-async function encB(key,bytes){const iv=rnd(12);const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes));const a=new Uint8Array(12+ct.length);a.set(iv);a.set(ct,12);return b64(a)}
-async function decB(key,s){const a=unb64(s);return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:a.slice(0,12)},key,a.slice(12)))}
+const gcm=(iv,aad)=>aad?{name:'AES-GCM',iv,additionalData:te.encode(aad)}:{name:'AES-GCM',iv};
+async function encB(key,bytes,aad){const iv=rnd(12);const ct=new Uint8Array(await crypto.subtle.encrypt(gcm(iv,aad),key,bytes));const a=new Uint8Array(12+ct.length);a.set(iv);a.set(ct,12);return b64(a)}
+async function decB(key,s,aad){const a=unb64(s);return new Uint8Array(await crypto.subtle.decrypt(gcm(a.slice(0,12),aad),key,a.slice(12)))}
+// every record is bound to its own id and time, so an old copy or a copy under another id will not decrypt
+let strict=false;
+const bind=(id,t)=>id+'|'+t;
+async function encDoc(id,t,bytes,key=vk){return encB(key,bytes,bind(id,t))}
+async function decDoc(id,d,key=vk){try{return await decB(key,d.m,bind(id,d.t))}catch(e){if(strict)throw e;return decB(key,d.m)}}
+async function verifyDoc(id,d,key=vk){
+  try{
+    if(d.del){if(!d.m)return !strict;return td.decode(await decDoc(id,d,key))==='del'}
+    const pt=await decDoc(id,d,key);
+    if(id==='totp'){const j=JSON.parse(td.decode(pt));return typeof j.s==='string'&&Array.isArray(j.rec)}
+    if(id.startsWith('e-')){const j=JSON.parse(td.decode(pt));return typeof j.site==='string'&&typeof j.k==='string'}
+    return true;
+  }catch(e){return false}
+}
+async function delRecord(id){const t=Date.now();return {del:true,t,m:await encDoc(id,t,te.encode('del'))}}
 async function deriveVault(pw,salt,iter){
   const k=await crypto.subtle.importKey('raw',te.encode(pw),'PBKDF2',false,['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:unb64(salt),iterations:iter},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
@@ -69,7 +85,7 @@ function sanitize(src){
   for(const id of Object.keys(src)){
     if(!IDRE.test(id))continue;const d=src[id];if(!d||typeof d!=='object')continue;
     if(id==='vault'){const v=validVault(d);if(v)out.vault=v;continue}
-    if(d.del===true){const o={del:true,t:cleanT(d.t)};if(id==='totp'&&s64(d.m,400))o.m=d.m;out[id]=o;continue}
+    if(d.del===true){const o={del:true,t:cleanT(d.t)};if(s64(d.m,400))o.m=d.m;out[id]=o;continue}
     if(id==='totp'){if(s64(d.m,4000))out[id]={m:d.m,t:cleanT(d.t)};continue}
     if(id==='mkkey'){if(s64(d.m,400))out[id]={m:d.m,t:cleanT(d.t)};continue}
     if(s64(d.p,8000)&&s64(d.m,20000))out[id]={p:d.p,m:d.m,t:cleanT(d.t)};
@@ -83,7 +99,7 @@ let store=sanitize(readJ(STORE,{})),meta=null,vk=null,docs=[],keyDoc=null,savedK
 let dec=new Map(),open=new Set(),details=new Set(),editId=null,armed=null,lockT=null,keyArm=false;
 function save(fromSync){localStorage.setItem(STORE,JSON.stringify(store));refresh();if(!fromSync)queueSync()}
 function setDoc(id,d){store[id]=d;save()}
-function delDoc(id){store[id]={del:true,t:Date.now()};save()}
+async function delDoc(id){store[id]=await delRecord(id);save()}
 function refresh(){
   meta=store.vault||null;
   docs=Object.entries(store).filter(([id,d])=>id!=='vault'&&id!=='mkkey'&&id!=='totp'&&!d.del).map(([id,data])=>({id,data}));
@@ -104,12 +120,12 @@ function showLock(){
   syncUI();tfaUI();
 }
 function lock(){
-  tfaSecret=null;recShown=null;stage2=null;codeStage(false);vk=null;token=null;savedKey=null;dec.clear();open.clear();details.clear();editId=null;armed=null;closeForm();
+  strict=false;tfaSecret=null;recShown=null;stage2=null;codeStage(false);vk=null;token=null;savedKey=null;dec.clear();open.clear();details.clear();editId=null;armed=null;closeForm();
   ['mp','mp2','fPw','fSite','fUser','fNote','q','mkKey','plain','tok','cpOld','cpNew','cpNew2','wipeTxt','code','tfaCode','tfaOffCode'].forEach(i=>$(i).value='');
   $('outPw').textContent='—';$('bar').style.width='0';$('list').replaceChildren();keyNote();tab('vault');showLock();
 }
 $('lockBtn').onclick=lock;
-async function finishUnlock(){localStorage.removeItem(FAIL);await decryptAll();loadKey();showVault();bump();await loadToken()}
+async function finishUnlock(){localStorage.removeItem(FAIL);if(!strict)await migrate();await decryptAll();loadKey();showVault();bump();await loadToken()}
 function bump(){if(!vk)return;clearTimeout(lockT);lockT=setTimeout(lock,LOCK_MS)}
 ['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump,{passive:true}));
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(vk||stage2)lock()}else if(clipT&&Date.now()>clipAt)clearClip()});
@@ -127,9 +143,9 @@ $('lkForm').onsubmit=async e=>{
       if(strength(pw)<45)throw new Error('Too easy to guess. Add more words or mix in numbers and symbols.');
       if(pw!==$('mp2').value)throw new Error("The two passwords don't match");
       const salt=b64(rnd(16)),k=await deriveVault(pw,salt,ITER);
-      vk=k;store.vault={salt,iter:ITER,check:await encB(k,te.encode(CHECK)),created:Date.now(),t:Date.now()};save();
+      vk=k;strict=true;store.vault={salt,iter:ITER,check:await encB(k,te.encode(CHECK2)),created:Date.now(),t:Date.now()};save();
     }else{
-      const tryKey=async v=>{try{const k=await deriveVault(pw,v.salt,v.iter);return td.decode(await decB(k,v.check))===CHECK?k:null}catch(e){return null}};
+      const tryKey=async v=>{try{const k=await deriveVault(pw,v.salt,v.iter),c=td.decode(await decB(k,v.check));if(c===CHECK2){strict=true;return k}if(c===CHECK){strict=false;return k}return null}catch(e){return null}};
       let k=null;
       if(pendingRemote){
         k=await tryKey(pendingRemote.vault);
@@ -149,11 +165,23 @@ $('lkForm').onsubmit=async e=>{
   finally{$('lkGo').disabled=false;$('lkGo').textContent=was}
 };
 
+// one-time upgrade of older vaults: bind every record to its id and time
+async function migrate(){
+  const now=Date.now(),next={};
+  for(const [id,d] of Object.entries(store)){
+    if(id==='vault'){next[id]=d;continue}
+    if(d.del){next[id]={del:true,t:now,m:await encDoc(id,now,te.encode('del'))};continue}
+    try{next[id]={...d,m:await encDoc(id,now,await decB(vk,d.m)),t:now}}catch(e){next[id]=d}
+  }
+  next.vault={...store.vault,check:await encB(vk,te.encode(CHECK2))};
+  store=next;strict=true;dec.clear();save();
+}
+
 // ---------- vault ----------
 async function decryptAll(){
   for(const d of docs){
     const c=dec.get(d.id);if(c&&c.raw===d.data)continue;
-    try{dec.set(d.id,{raw:d.data,...JSON.parse(td.decode(await decB(vk,d.data.m)))})}
+    try{dec.set(d.id,{raw:d.data,...JSON.parse(td.decode(await decDoc(d.id,d.data)))})}
     catch(e){dec.set(d.id,{raw:d.data,site:'(could not decrypt)',user:'',note:'',k:null})}
   }
   for(const id of [...dec.keys()])if(!docs.some(d=>d.id===id))dec.delete(id);
@@ -189,7 +217,7 @@ function render(){
     acts.append(ab('edit','Edit','',()=>openForm(r.id)));
     const del=ab('trash',armed===r.id?'Tap again to delete':'Delete','bad'+(armed===r.id?' cf':''),()=>{
       if(armed!==r.id){armed=r.id;render();setTimeout(()=>{if(armed===r.id){armed=null;render()}},4000);return}
-      armed=null;delDoc(r.id);toast('Deleted');
+      armed=null;delDoc(r.id).then(()=>toast('Deleted'));
     },armed===r.id);
     acts.append(del);it.append(acts);
     if(open.has(r.id)){const p=el('div','reveal mono','…');it.append(p);plainOf(r.id).then(t=>p.textContent=t).catch(()=>p.textContent='Could not decrypt')}
@@ -220,9 +248,9 @@ $('form').onsubmit=async e=>{
   $('fSave').disabled=true;
   try{
     const raw=rnd(32),k=await aesKey(raw,['encrypt']);
-    const p=await encB(k,te.encode(pw)),m=await encB(vk,te.encode(JSON.stringify({site,user,note,k:b64(raw)})));
-    const id=editId||'e-'+b64(rnd(9));const wasEdit=!!editId;
-    closeForm();setDoc(id,{p,m,t:Date.now()});toast(wasEdit?'Saved changes':'Password saved');
+    const id=editId||'e-'+b64(rnd(9)),wasEdit=!!editId,t=Date.now();
+    const p=await encB(k,te.encode(pw)),m=await encDoc(id,t,te.encode(JSON.stringify({site,user,note,k:b64(raw)})));
+    closeForm();setDoc(id,{p,m,t});toast(wasEdit?'Saved changes':'Password saved');
   }catch(x){$('fErr').textContent='Could not save. Try again.'}
   finally{$('fSave').disabled=false}
 };
@@ -249,7 +277,7 @@ function keyNote(){
 }
 async function loadKey(){
   if(!vk)return;
-  if(keyDoc){try{savedKey=td.decode(await decB(vk,keyDoc.m))}catch(e){savedKey=null}}else savedKey=null;
+  if(keyDoc){try{savedKey=td.decode(await decDoc('mkkey',keyDoc))}catch(e){savedKey=null}}else savedKey=null;
   if(savedKey&&$('mkKey').value!==savedKey&&!$('mkKey').matches(':focus')){$('mkKey').value=savedKey;remake()}
   keyNote();
 }
@@ -257,7 +285,7 @@ $('newKey').onclick=async()=>{
   if(!vk){keyNote();toast('Unlock your vault first');return}
   if(savedKey&&!keyArm){keyArm=true;$('newKey').textContent='Replace key? Tap again';$('newKey').classList.add('cf');setTimeout(()=>{keyArm=false;$('newKey').textContent='Generate new key';$('newKey').classList.remove('cf')},5000);return}
   keyArm=false;$('newKey').textContent='Generate new key';$('newKey').classList.remove('cf');
-  const k='key1.'+b64(rnd(32));savedKey=k;$('mkKey').value=k;setDoc('mkkey',{m:await encB(vk,te.encode(k)),t:Date.now()});remake();keyNote();toast('New key saved');
+  const k='key1.'+b64(rnd(32));savedKey=k;$('mkKey').value=k;const kt=Date.now();setDoc('mkkey',{m:await encDoc('mkkey',kt,te.encode(k)),t:kt});remake();keyNote();toast('New key saved');
 };
 $('copyKey').onclick=()=>{const k=$('mkKey').value.trim();if(k)copy(k,'Key')};
 $('copyOut').onclick=()=>{const t=$('outPw').textContent;if(t&&t!=='—'&&t!=='Working…')copy(t,'Password')};
@@ -302,7 +330,6 @@ function merge(a,b){
   return out;
 }
 const live=s=>Object.entries(s).some(([id,d])=>id!=='vault'&&!d.del);
-async function totpDocOk(d,key){try{if(d.del)return td.decode(await decB(key,d.m||''))==='totp-off';const j=JSON.parse(td.decode(await decB(key,d.m)));return typeof j.s==='string'&&Array.isArray(j.rec)}catch(e){return false}}
 function setSync(s,t){syncState={s,t};syncUI()}
 function syncUI(){
   const on=!!cfg().tok;
@@ -330,7 +357,12 @@ async function sync(){
       throw new Error('GitHub has a different vault. Disconnect, or export and clear this one first.');
     }
     const merged=rs&&!overwrite?merge(store,rs):store;
-    if(merged.totp!==store.totp&&merged.totp&&!(await totpDocOk(merged.totp,vk))){if(store.totp)merged.totp=store.totp;else delete merged.totp}
+    let rejected=0;
+    for(const id of Object.keys(merged)){
+      if(id==='vault'||merged[id]===store[id])continue;
+      if(!(await verifyDoc(id,merged[id]))){rejected++;if(store[id])merged[id]=store[id];else delete merged[id]}
+    }
+    if(rejected)setTimeout(()=>toast(`Ignored ${rejected} record${rejected>1?'s':''} from GitHub that failed the integrity check`),600);
     if(JSON.stringify(merged)!==JSON.stringify(store)){store=merged;save(true)}
     if(!rs||JSON.stringify(merged)!==JSON.stringify(rs)){
       const body=JSON.stringify({files:{[GFILE]:{content:JSON.stringify({app:'password-vault',v:1,updated:Date.now(),store:merged})}}});
@@ -392,15 +424,16 @@ $('cpGo').onclick=async()=>{
   $('cpGo').disabled=true;$('cpGo').textContent='Re-locking…';
   try{
     const ok=await deriveVault(o,meta.salt,meta.iter);
-    try{if(td.decode(await decB(ok,meta.check))!==CHECK)throw 0}catch(x){throw new Error('Current master password is wrong.')}
+    try{const c=td.decode(await decB(ok,meta.check));if(c!==CHECK&&c!==CHECK2)throw 0}catch(x){throw new Error('Current master password is wrong.')}
     if(token)await sync();
     const salt=b64(rnd(16)),nk=await deriveVault(n,salt,ITER),now=Date.now(),next={};
     for(const [id,d] of Object.entries(store)){
-      if(id==='vault'||d.del){next[id]=d;continue}
-      next[id]={...d,m:await encB(nk,await decB(vk,d.m)),t:now};
+      if(id==='vault')continue;
+      if(d.del){next[id]={del:true,t:now,m:await encDoc(id,now,te.encode('del'),nk)};continue}
+      next[id]={...d,m:await encDoc(id,now,await decDoc(id,d),nk),t:now};
     }
-    next.vault={salt,iter:ITER,check:await encB(nk,te.encode(CHECK)),created:meta.created,t:now,prev:meta.salt};
-    store=next;vk=nk;dec.clear();
+    next.vault={salt,iter:ITER,check:await encB(nk,te.encode(CHECK2)),created:meta.created,t:now,prev:meta.salt};
+    store=next;vk=nk;strict=true;dec.clear();
     if(token)await saveToken(token);
     save();['cpOld','cpNew','cpNew2'].forEach(i=>$(i).value='');$('cTxt').textContent='';$('cBar').style.width='0';
     toast('Master password changed');
@@ -410,7 +443,7 @@ $('cpGo').onclick=async()=>{
 // ---------- wipe this device ----------
 $('wipeGo').onclick=()=>{
   if($('wipeTxt').value.trim()!=='DELETE'){toast('Type DELETE to confirm');return}
-  [STORE,SYNC,FAIL,PREV].forEach(k=>localStorage.removeItem(k));store={};lock();refresh();tab('vault');toast('This device was wiped');
+  [STORE,SYNC,FAIL,PREV,LAST].forEach(k=>localStorage.removeItem(k));store={};lock();refresh();tab('vault');toast('This device was wiped');
 };
 
 // ---------- two-step login (TOTP, RFC 6238) ----------
@@ -424,16 +457,19 @@ async function totp(secret,step){
   const h=new Uint8Array(await crypto.subtle.sign('HMAC',k,c)),o=h[19]&15;
   return String((((h[o]&127)<<24)|(h[o+1]<<16)|(h[o+2]<<8)|h[o+3])%1e6).padStart(6,'0');
 }
-async function codeOk(secret,code){const s=Math.floor(Date.now()/30000);for(const d of [0,-1,1])if(await totp(secret,s+d)===code)return true;return false}
+const LAST='pwvault-totp-last-v1';
+async function codeOk(secret,code,consume){
+  const s=Math.floor(Date.now()/30000),tag=secret.slice(0,6),[lt,ls]=(localStorage.getItem(LAST)||':0').split(':'),last=lt===tag?+ls||0:0;
+  for(const d of [0,-1,1])if(s+d>last&&await totp(secret,s+d)===code){if(consume)localStorage.setItem(LAST,tag+':'+(s+d));return true}return false}
 const totpOn=()=>!!(store.totp&&!store.totp.del);
 const sha=async t=>b64(new Uint8Array(await crypto.subtle.digest('SHA-256',te.encode(t))));
 const normRec=t=>t.toUpperCase().replace(/[^A-Z0-9]/g,'');
-async function readTotp(key){return JSON.parse(td.decode(await decB(key,store.totp.m)))}
-async function writeTotp(key,obj){setDoc('totp',{m:await encB(key,te.encode(JSON.stringify(obj))),t:Date.now()})}
+async function readTotp(key){return JSON.parse(td.decode(await decDoc('totp',store.totp,key)))}
+async function writeTotp(key,obj){const t=Date.now();setDoc('totp',{m:await encDoc('totp',t,te.encode(JSON.stringify(obj)),key),t})}
 // returns 'code' | 'rec' | false ; consumes a recovery code
 async function verifySecond(key,input){
   const j=await readTotp(key),c=input.replace(/\s/g,'');
-  if(/^\d{6}$/.test(c)&&await codeOk(j.s,c))return 'code';
+  if(/^\d{6}$/.test(c)&&await codeOk(j.s,c,true))return 'code';
   const h=await sha(normRec(input)),i=j.rec.indexOf(h);
   if(normRec(input).length>=10&&i>=0){j.rec.splice(i,1);await writeTotp(key,j);return 'rec'}
   return false;
@@ -485,7 +521,7 @@ $('tfaCopyKey').onclick=()=>copy(tfaSecret,'Setup key');
 $('tfaCancel').onclick=()=>{tfaSecret=null;tfaUI()};
 $('tfaConfirm').onclick=async()=>{
   const c=$('tfaCode').value.replace(/\s/g,'');
-  if(!/^\d{6}$/.test(c)||!(await codeOk(tfaSecret,c))){$('tfaErr').textContent='That code is not right. Type the code your app shows now.';return}
+  if(!/^\d{6}$/.test(c)||!(await codeOk(tfaSecret,c,true))){$('tfaErr').textContent='That code is not right. Type the code your app shows now.';return}
   const codes=newRecCodes(),rec=[];for(const r of codes)rec.push(await sha(normRec(r)));
   await writeTotp(vk,{s:tfaSecret,rec});tfaSecret=null;recShown=codes;
   $('recList').replaceChildren(...codes.map(r=>el('span','',r)));toast('Two-step login is on');tfaUI();
@@ -498,7 +534,7 @@ async function tfaGate(){
   const r=await verifySecond(vk,v);if(!r){$('tfaOffErr').textContent='Wrong code.';return false}
   $('tfaOffCode').value='';return true;
 }
-$('tfaOffGo').onclick=async()=>{if(!(await tfaGate()))return;setDoc('totp',{del:true,t:Date.now(),m:await encB(vk,te.encode('totp-off'))});toast('Two-step login is off');tfaUI()};
+$('tfaOffGo').onclick=async()=>{if(!(await tfaGate()))return;setDoc('totp',await delRecord('totp'));toast('Two-step login is off');tfaUI()};
 $('tfaNewRec').onclick=async()=>{
   if(!(await tfaGate()))return;
   const j=await readTotp(vk),codes=newRecCodes();j.rec=[];for(const r of codes)j.rec.push(await sha(normRec(r)));

@@ -1,62 +1,84 @@
 # Password Vault and Maker
 
-Encrypted password vault and password maker. Each password gets its own AES-256 key, locked by your master password. Works offline as an installable app on phone and laptop.
+An encrypted password manager that runs in your browser and installs like an app on Android and Windows. Every password has its own AES-256 key, every key is locked by your master password, and there is no server: your data stays on your devices, plus an encrypted copy on your own GitHub if you turn on sync.
 
 **Open the app:** https://hugetries.github.io/password-vault-and-maker/
 
 ## Features
 
-- **Vault** – save site, username, password and a note. Search, copy, show, edit and delete.
-- **Two layers of encryption** – every password is encrypted with its own random AES-256-GCM key, and every key is encrypted again with a key derived from your master password (PBKDF2-SHA256, 600,000 rounds).
-- **Two-step login (optional)** – after the master password, enter a 6-digit code from Google Authenticator or any TOTP app. 8 one-time recovery codes in case you lose your phone. Applies to all synced devices.
-- **Make password** – an easy plain text plus your saved key always produces the same strong password (PBKDF2-SHA256). Nothing to store per site.
-- **Auto-lock** after 5 minutes idle, or 1 minute after the app goes to the background.
-- **GitHub sync** – keeps your phone and laptop in step through a secret gist on your own GitHub account. Only encrypted data is uploaded; your GitHub token is stored on each device, locked with your master password.
-- **Encrypted backup** – export a file and restore it on another device. It only opens with your master password.
-- **Installable and offline** – a Progressive Web App with a service worker.
+| | |
+|---|---|
+| **Vault** | Save a site, username, password and note for each account. Search, copy, show, edit and delete. |
+| **Make password** | An easy plain text (like `gmail andrew`) plus your saved key always gives the same strong password. |
+| **Two-step login** | Optional. After the master password, enter a 6-digit code from Google Authenticator or another authenticator app. Comes with 8 one-time recovery codes. |
+| **GitHub sync** | Keeps your phone and laptop the same through a secret gist on your GitHub account. Only encrypted data is uploaded. |
+| **Backup file** | Export an encrypted file and import it on any device. It only opens with your master password. |
+| **Works offline** | Installable Progressive Web App with a service worker. |
+
+## Getting started
+
+1. Open the link above in **Chrome** and tap **Install app**. If that button doesn't show, use **⋮ → Add to Home screen**. On Windows, use Chrome or Edge and click the install icon in the address bar.
+2. **Create your vault** with a master password of at least 12 characters. A phrase of 4 or more random words works well. **There is no reset**: if you forget it, nobody can open the vault.
+3. Add your passwords with **Add password**, or tap **Generate** for a strong random one.
+
+### Make password
+Open **Make password** and press **Generate new key** once; the key is saved in your vault. After that, type a plain text for each site (`gmail andrew`, `shopee andrew` …) and copy the result. The same plain text gives the same password on every device.
+
+### Sync between phone and laptop
+1. Create a GitHub token at [github.com/settings/tokens/new](https://github.com/settings/tokens/new?scopes=gist&description=Password%20vault%20sync). Tick only **gist** and choose an expiry date.
+2. **First device:** unlock → **Sync & security** → paste the token → **Connect and sync**.
+3. **Other device:** on the **Create your vault** screen tap **Sync from GitHub**, paste the same token, then unlock with your master password.
+
+The app syncs after every change, when you open it, and every minute while it's open.
+
+### Two-step login
+Unlock → **Sync & security** → **Turn on two-step login**. Then scan the QR code (or type the setup key), enter the 6-digit code, and **save the 8 recovery codes** somewhere safe. From then on, every unlock asks for a code, on all your synced devices.
 
 ## Security
 
-- **Encryption:** each password has its own random AES-256-GCM key; every key (and the site, username and note) is encrypted with a key derived from the master password using PBKDF2-SHA256 with 600,000 rounds.
-- **Strict Content-Security-Policy:** only the app's own scripts run, and it talks to nothing except GitHub's API. Fonts are self-hosted, so there are no third-party requests.
-- **Master password rules:** at least 12 characters with a strength check. It can be changed later; synced devices are told to unlock with the new one.
-- **Slow-down on wrong guesses:** after 3 wrong master passwords the app makes you wait, doubling each time up to 5 minutes. (The real protection is the 600,000-round key derivation.)
-- **Less exposure:** locks as soon as you leave the app and after 5 minutes without use, shown passwords hide after 20 seconds, copied passwords are cleared from the clipboard after 30 seconds.
-- **Wipe this device:** removes the vault and sync settings from one device without touching GitHub or your other devices.
+| Protection | Details |
+|---|---|
+| Encryption | Each password has its own random **AES-256-GCM** key. The keys, sites, usernames and notes are encrypted with a key derived from the master password (**PBKDF2-SHA256, 600,000 rounds**). |
+| Tamper-proof records | Each record is bound to its own id and timestamp. An old copy, a copy moved to another entry, or a delete that wasn't made with your key is rejected, even if it comes from your own GitHub gist. |
+| No outside code | A strict Content-Security-Policy and self-hosted fonts mean the app talks only to GitHub's API. It won't run inside another site's frame (clickjacking protection). |
+| Two-step login | TOTP (RFC 6238). Each code works only once, and recovery codes are single-use. |
+| Wrong guesses | After 3 wrong master passwords or codes, you wait 5 s, then longer each time, up to 5 minutes. |
+| Less exposure | Locks **as soon as you leave the app** and after 5 minutes without use. Shown passwords hide after 20 s and the clipboard clears 30 s after a copy. |
+| Your devices | Master and entry passwords are never offered to the browser's password saver. **Wipe this device** removes everything from one device. |
 
-- **Tested:** see [SECURITY-REPORT.md](SECURITY-REPORT.md) for the VAPT results and [tests/](tests/) for the attack and regression suites.
+Two rounds of VAPT found 10 weaknesses, and all are fixed. The details are in [SECURITY-REPORT.md](SECURITY-REPORT.md).
 
-## How data is stored
+**Know the limits:**
+- **Two-step login is enforced by the app, not by the encryption.** It stops someone who knows your master password from opening the vault in the app, but not someone who also has a copy of your encrypted data.
+- **Anyone with your GitHub token can delete the gist,** though they can't read or quietly change it. Keep the token private and keep a backup file.
+- **Every project you publish on `hugetries.github.io` shares this app's browser storage,** so only publish code you trust there.
 
-Your vault is kept in the browser's local storage on each device. Only encrypted data is stored; sites, usernames, notes and passwords are never saved in plain text. If you turn on sync, the same encrypted data is copied to a secret gist on your GitHub account, and nothing is sent anywhere else.
+## Tests
 
-## Set up sync
+98 automated checks in [`tests/`](tests/), run with Playwright against a mocked GitHub API:
 
-1. Create a token at [github.com/settings/tokens/new](https://github.com/settings/tokens/new?scopes=gist&description=Password%20vault%20sync) with only the **gist** scope.
-2. On your first device: unlock the vault → **Sync & backup** → paste the token → **Connect and sync**.
-3. On your other device: on the **Create your vault** screen tap **Sync from GitHub**, paste the same token, then unlock with your master password.
-
-Changes sync automatically after each save, when the app opens, and every minute while it's open.
-
-There is **no master password reset**. If you forget it, the vault cannot be opened. Export backups regularly, because clearing the browser's site data deletes the vault on that device.
-
-## Install
-
-- **Android:** open the link above in Chrome and tap **Install app** (or ⋮ → Add to Home screen).
-- **Windows:** open the link in Chrome or Edge and click the install icon in the address bar.
+| Suite | Checks | What it covers |
+|---|---|---|
+| `qa.py` | 47 | Everyday use on two devices: vault, make password, sync, backup, lock, master password change, wipe |
+| `twostep.py` | 23 | Two-step login (codes checked against pyotp, QR code decoded with OpenCV) |
+| `vapt.py` | 13 | Round 1 attacks: XSS, clickjacking, malicious backups, fake password change, token leaks |
+| `vapt_round2.py` | 6 | Round 2 attacks: rollback, record swap, unsigned delete, recovery-code replay, 2FA-off replay, code reuse |
+| `upgrade_from_previous.py` | 9 | A vault made with the previous version still opens and upgrades safely |
 
 ## Files
 
 | File | Purpose |
 |---|---|
 | `index.html` | Page layout and styles |
-| `app.js` | All app logic (Web Crypto API, sync, backup) |
-| `vendor/qrcode.js` | QR code generator for the 2FA setup (MIT, qrcode-generator 2.0.4) |
-| `fonts/` | Self-hosted Manrope and JetBrains Mono (SIL Open Font License) |
-| `manifest.json` | App name, icons and colours for installing |
+| `app.js` | All app logic (Web Crypto API, sync, backup, two-step login) |
 | `sw.js` | Service worker for offline use |
+| `manifest.json` | App name, icons and colours for installing |
+| `vendor/qrcode.js` | QR code generator for two-step setup (qrcode-generator 2.0.4, MIT) |
+| `fonts/` | Self-hosted Manrope and JetBrains Mono (SIL Open Font License) |
 | `icon-192.png`, `icon-512.png` | App icons |
+| `SECURITY-REPORT.md` | VAPT report |
+| `tests/` | Automated test and attack suites |
 
 ## Disclaimer
 
-A personal learning project. It has not had a professional security audit.
+A personal learning project by a cybersecurity student. It has been self-tested but has not had an independent professional security audit.

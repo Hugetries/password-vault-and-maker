@@ -1,9 +1,10 @@
 # VAPT report – Password Vault and Maker
 
-**Date:** 16 December 2026  **Target:** `index.html`, `app.js`, `sw.js` (commit after 6f6fce6)  **Type:** grey-box, self-assessment
+**Date:** 16 December 2026  **Target:** `index.html`, `app.js`, `sw.js`  **Type:** grey-box, self-assessment, two rounds
 
 ## Summary
 
+**Round 1** (after commit 6f6fce6):
 Six weaknesses were found. One was **High**: someone holding the GitHub sync token could make a device throw away its own vault and lock its owner out. All six are fixed. A re-test of 13 attack cases came back clean, and a 47-check functional regression suite still passes.
 
 | ID | Finding | Severity | Status |
@@ -16,7 +17,7 @@ Six weaknesses were found. One was **High**: someone holding the GitHub sync tok
 | V-06 | No size limit on imported backups or gist content (memory DoS) | Low | Fixed |
 | I-01 | All projects on `hugetries.github.io` share one origin and localStorage | Info | Accepted, see notes |
 | I-02 | `style-src 'unsafe-inline'` in the CSP | Info | Accepted |
-| I-03 | A token holder can still delete or roll back the gist copy | Info | Mitigated |
+| I-03 | A token holder can still delete or roll back the gist copy | Info | Mitigated, see round 2 |
 
 ## Scope and method
 
@@ -90,3 +91,34 @@ Added later the same day: a TOTP second step (RFC 6238, SHA-1, 6 digits, 30 seco
   - **Forged secret through the gist:** a token holder cannot swap in their own secret either. A record that doesn't decrypt with the vault key is ignored.
 
 **Limitation (by design):** this vault has no server, so the second step is enforced by the app rather than by the encryption. It stops someone who knows the master password from opening the vault **in the app** without your phone, for example someone who saw you type it. It does **not** stop someone who has both the master password and a copy of the encrypted data, such as the gist, from decrypting it offline. A long, unique master password is still the main protection.
+
+## Round 2 – record integrity and two-step login
+
+**Date:** 16 December 2026, after commit b3d39ed.  **Focus:** what someone holding the GitHub token can do with *old but genuine* encrypted records (the gist keeps a revision history), and whether one-time codes can be reused.
+
+| ID | Finding | Severity | Status |
+|---|---|---|---|
+| V-07 | Rollback: an old copy of a password, re-dated, replaced the current one | Medium | Fixed |
+| V-08 | Swap: an entry's encrypted record copied under another entry's id was accepted | Medium | Fixed |
+| V-09 | Replayed old 2FA record restored **revoked recovery codes** | Medium | Fixed |
+| V-10 | Replayed old "2FA off" record switched two-step login off again | Medium | Fixed |
+| V-11 | A delete record with no proof deleted entries on every device | Low | Fixed |
+| V-12 | A 6-digit code could be used again within its 30-second window | Low | Fixed |
+
+**Root cause (V-07 to V-11):** the record's timestamp and id sat **outside** the encryption. An attacker couldn't read or forge contents, but they could take any genuine ciphertext from the gist history, give it a newer timestamp or another id, and it won the sync merge.
+
+**Fixes:**
+- **Record binding:** every record is now encrypted with AES-GCM *additional authenticated data* = `id|timestamp`. Change the id or the time and decryption fails.
+- **Integrity check on sync:** every record that arrives from GitHub and differs from the local copy is decrypted and checked first. Failures are ignored, and the user gets a notice ("Ignored N records … failed the integrity check").
+- **Signed deletes:** a delete now carries a proof (`"del"` encrypted and bound to `id|timestamp`). Deletes without a valid proof are rejected.
+- **One-time codes:** each accepted 6-digit code's time step is remembered, and the same or an older step is refused.
+- **Migration:** vaults from the previous version are re-encrypted into the bound format the first time they're unlocked, and marked with a new check value (`vault-ok-v2`). From then on, unbound records are always refused. An upgrade test confirms that entries, the make-password key, two-step login and recovery codes all survive.
+
+**Re-test:** all 6 attacks failed. The full regression came back clean, 98 checks in total: 47 functional, 23 two-step, 13 round-1 attacks, 6 round-2 attacks and 9 upgrade checks.
+
+**Also found during the re-test:** the new check value broke **Change master password** for new vaults (it rejected the correct current password). The functional suite caught it, and it was fixed before release.
+
+**Remaining limits:**
+- **Deleting the gist:** a token holder can still delete the whole gist or stop sync. Devices keep their own copy, and backups remain the safety net.
+- **Clock differences:** timestamps more than 5 minutes in the future are rejected, so a device whose clock is far ahead may have its changes ignored. Phones set the time automatically.
+- **Android clipboard history:** Gboard's clipboard history may keep copied passwords. The app can't control that, so turn the history off in Gboard settings if it matters to you.
