@@ -146,7 +146,7 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
 
 // ---------- lock screen ----------
 function showLock(){
-  $('lockScr').hidden=false;$('vault').hidden=true;$('lockBtn').hidden=true;$('tabs').hidden=true;$('v-sync').hidden=true;$('v-vault').hidden=false;$('lkForm').hidden=false;$('who').textContent='';
+  $('whoChip').hidden=true;$('lockScr').hidden=false;$('vault').hidden=true;$('lockBtn').hidden=true;$('tabs').hidden=true;$('v-sync').hidden=true;$('v-vault').hidden=false;$('lkForm').hidden=false;$('who').textContent='';
   const setup=mode==='create';
   $('lkTitle').textContent=setup?'Create account':'Sign in';
   $('lkText').textContent=setup?'Pick a username and a plain text you can remember. Next, the app gives you an account key to keep safe.':'';$('lkText').hidden=!setup;
@@ -250,7 +250,7 @@ async function decryptAll(){
   }
   for(const id of [...dec.keys()])if(!docs.some(d=>d.id===id))dec.delete(id);
 }
-function showVault(){if(navTop()!=='main')history.pushState({pv:'main'},'');$('who').textContent=acctName||'';$('lockScr').hidden=true;$('vault').hidden=false;$('lockBtn').hidden=false;$('tabs').hidden=false;render();syncUI()}
+function showVault(){if(navTop()!=='main')history.pushState({pv:'main'},'');$('who').textContent=acctName||'';$('whoAv').textContent=(acctName||'?')[0].toUpperCase();$('whoChip').hidden=!acctName;$('lockScr').hidden=true;$('vault').hidden=false;$('lockBtn').hidden=false;$('tabs').hidden=false;render();syncUI()}
 const COLORS=['#ffd84a','#7cc4ff','#8de0a6','#ffb38a','#c9b6ff','#ff9db5','#7fe0d4'];
 const colorOf=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return COLORS[h%COLORS.length]};
 const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
@@ -272,7 +272,7 @@ function render(){
   for(const r of rows){
     const it=el('article','card item'),top=el('div','top');
     const av=el('div','av',(r.site.replace(/^https?:\/\/(www\.)?/,'')[0]||'?').toUpperCase());av.style.background=colorOf(r.site);
-    const nm=el('div','nm'),bt=el('b','',r.site);if(r.mk)bt.append(el('span','tag','Made from key'));nm.append(bt,el('span','',r.user||'No username'));top.append(av,nm);it.append(top);
+    const nm=el('div','nm'),bt=el('b','',r.site);if(r.mk)bt.append(el('span','tag','Made from key'));nm.append(bt,el('span','',r.user||'No username'));const mk=el('div','mask','••••••••••');mk.setAttribute('aria-hidden','true');top.append(av,nm,mk);it.append(top);
     const acts=el('div','acts');
     const cp=ab('copy','Copy password','pri grow',async()=>copy(await plainOf(r.id),'Password'),true);acts.append(cp);
     if(r.user)acts.append(ab('user','Copy username','',()=>copy(r.user,'Username')));
@@ -300,7 +300,7 @@ function openForm(id){navPush('form');
     if(d.mk){$('plain').value=d.mk.plain;$('len').value=d.mk.len;$('lenV').textContent=d.mk.len;made={...d.mk,pw:null};remake(true)}}
   else{$('fTitle').textContent='Add password';['fSite','fUser','fNote','fPw'].forEach(i=>$(i).value='')}
   $('mkNoKey').hidden=!!savedKey;
-  setTimeout(()=>$('fSite').focus(),30);
+  $('fSite').focus();
 }
 function closeForm(fromBack){if(!fromBack)navPop('form');$('ov').hidden=true;editId=null;made=null;$('fPw').value='';$('plain').value='';$('outPw').textContent='—'}
 $('addBtn').onclick=()=>openForm(null);

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Password vault</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#101418">
+<meta name="theme-color" content="#0a0d12">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
@@ -72,7 +72,8 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
   <div class="wrap">
     <div class="hd">
       <div class="logo"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
-      <h1>Password vault</h1>
+      <div class="brand"><h1>Password vault</h1><span class="sub">Encrypted on your device</span></div>
+      <span class="chip" id="whoChip" hidden><i id="whoAv"></i><b id="who"></b></span>
       <span class="pill" id="syncPill" hidden><i></i><span id="syncTxt">Not synced</span></span>
       <button class="btn yel" id="install" hidden>Install</button>
       <button class="btn" id="lockBtn" hidden><svg class="i" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Lock</button>
@@ -172,7 +173,7 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
       <span class="in"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" placeholder="Search sites or usernames" autocomplete="off" type="search"></span>
       <button class="btn yel" id="addBtn"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add password</button>
     </div>
-    <div class="meta"><span><b id="who"></b> <span id="count"></span></span><span id="lastSync"></span></div>
+    <div class="meta"><span id="count"></span><span id="lastSync"></span></div>
     <div class="list" id="list"></div>
   </section>
 </main>
@@ -216,11 +217,11 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
         <button class="btn pri" id="syncNow" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg>Sync now</button>
         <button class="btn bad" id="ghOff" type="button">Disconnect this device</button>
       </div>
-      <p>The token only works on that one repository and is stored on this device only, locked with your master password. Use the same repository and token on each device.</p>
+      <p>The token only works on that one repository and is stored on this device only, locked with your vault key. Use the same repository and token on each device.</p>
     </section>
     <section class="card syc">
       <h2>Backup file</h2>
-      <p>A manual copy of your encrypted vault. Keep one in Google Drive as a spare. It opens only with your master password.</p>
+      <p>A manual copy of your encrypted vault. Keep one in Google Drive as a spare. It opens only with your username, plain text and account key.</p>
       <div class="row2">
         <button class="btn" id="expBtn" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 21h14"/></svg>Export backup</button>
         <label class="btn"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Import backup<input id="impFile" type="file" accept=".json,application/json" hidden></label>
@@ -243,7 +244,7 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
     </section>
     <section class="card syc" id="tfaCard">
       <h2>Two-step login</h2>
-      <p>After your master password, the app also asks for a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, 2FAS…). Turning it on also applies to your synced devices.</p>
+      <p>After your plain text and key, the app also asks for a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, 2FAS…). Turning it on also applies to your synced devices.</p>
       <div class="stat" id="tfaStat"><i></i><span id="tfaTxt">Unlock your vault to manage two-step login.</span></div>
       <div id="tfaOff" hidden style="display:grid;gap:12px"><button class="btn pri" id="tfaStart" type="button">Turn on two-step login</button></div>
       <div id="tfaSetup" hidden style="display:grid;gap:12px">
@@ -289,11 +290,11 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
     <section class="card syc">
       <h2>How you're protected</h2>
       <ol>
-        <li>Each password has its own <b>AES-256-GCM</b> key; every key is locked by your master password (<b>PBKDF2-SHA256, 600,000 rounds</b>).</li>
+        <li>Each password has its own <b>AES-256-GCM</b> key; every key is locked by a vault key made from your username, plain text and account key (<b>PBKDF2-SHA256, 600,000 rounds</b>).</li>
         <li>Nothing readable is stored or uploaded, and the app loads no outside scripts (strict <b>Content-Security-Policy</b>).</li>
         <li>Locks <b>as soon as you leave the app</b>, and after <b>5 minutes</b> without use. Shown passwords hide after <b>20 seconds</b>; copied ones are cleared from the clipboard after <b>30 seconds</b>.</li>
         <li>Optional <b>two-step login</b> with a 6-digit authenticator code and one-time recovery codes.</li>
-        <li>Wrong master passwords and codes slow down further tries.</li>
+        <li>Wrong sign-in details slow down further tries.</li>
       </ol>
     </section>
   </div>
@@ -350,6 +351,109 @@ input[type=range]{width:100%;accent-color:var(--ink);height:36px}
 </div>
 <div class="toast" id="toast" role="status"></div>
 
+<style id="theme">
+:root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark;--bg:#0a0d12;--card:#10151c;--soft:#161d26;--field:#0c1117;--line:#212b37;--line2:#2c3846;--ink:#e9eef4;--mut:#8b97a5;--y:#ffd84a;--y2:#ffb020;--band:rgba(10,13,18,.72);--bad:#ff6b6b;--good:#3ddc97;--glow:0 0 0 1px rgba(255,216,74,.35),0 10px 40px -12px rgba(255,216,74,.45)}
+html{background:var(--bg)}
+body{background:radial-gradient(1000px 520px at 8% -12%,rgba(255,216,74,.10),transparent 60%),radial-gradient(800px 520px at 108% 8%,rgba(56,189,248,.08),transparent 60%),linear-gradient(rgba(255,255,255,.022) 1px,transparent 1px) 0 0/28px 28px,linear-gradient(90deg,rgba(255,255,255,.022) 1px,transparent 1px) 0 0/28px 28px,var(--bg);background-attachment:fixed;color:var(--ink);letter-spacing:.005em}
+::selection{background:rgba(255,216,74,.3)}
+/* header */
+.band{position:sticky;top:0;z-index:10;background:var(--band);backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%);border-bottom:1px solid var(--line);padding:14px 0 12px}
+.band:has(#tabs[hidden]){padding-bottom:14px}
+.hd{gap:12px}
+.logo{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--y),var(--y2));box-shadow:0 6px 24px -6px rgba(255,190,40,.6),inset 0 1px 0 rgba(255,255,255,.5)}
+.brand{flex:1;display:grid;line-height:1.1}
+.brand h1{font-size:19px;letter-spacing:-.01em}
+.brand .sub{font-size:12px;color:var(--mut);font-weight:600;margin-top:3px}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:4px 12px 4px 4px;border-radius:999px;background:var(--soft);border:1px solid var(--line);font-size:14px;max-width:180px}
+.chip i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;color:#111;background:linear-gradient(135deg,var(--y),var(--y2));flex:none}
+.chip b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{background:var(--soft);border:1px solid var(--line);color:var(--mut)}
+.pill i{box-shadow:0 0 0 3px rgba(123,134,145,.15)}
+.pill.ok i{box-shadow:0 0 10px var(--good)}.pill.busy i{box-shadow:0 0 10px var(--y)}.pill.bad i{box-shadow:0 0 10px var(--bad)}
+.band .btn{background:var(--soft);border-color:var(--line);color:var(--ink)}
+.band .btn:hover{border-color:var(--line2)}
+@media(max-width:520px){.brand .sub{display:none}.chip{padding:3px;max-width:none}.chip b{display:none}}
+/* tabs as a segmented control */
+.tabs{display:inline-flex;gap:4px;margin-top:12px;padding:4px;background:var(--soft);border:1px solid var(--line);border-radius:14px}
+.tabs button{min-height:40px;border-radius:10px;color:var(--mut);padding:0 16px;transition:background .2s,color .2s}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 4px 14px -6px rgba(0,0,0,.6)}
+.tabs button[aria-selected=true] svg{color:var(--y)}
+/* surfaces */
+.card{background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.012)),var(--card);border:1px solid var(--line);box-shadow:0 18px 40px -24px rgba(0,0,0,.8)}
+.btn{background:var(--soft);border:1px solid var(--line);color:var(--ink);transition:transform .15s,border-color .15s,background .15s,box-shadow .15s}
+.btn:hover{border-color:var(--line2);transform:translateY(-1px)}
+.btn:active{transform:translateY(0)}
+.btn.pri,.btn.yel{background:linear-gradient(135deg,var(--y),var(--y2));color:#14110a;border-color:transparent;font-weight:800;box-shadow:0 8px 22px -10px rgba(255,190,40,.7)}
+.btn.pri:hover,.btn.yel:hover{box-shadow:0 10px 28px -8px rgba(255,190,40,.85)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--mut)}
+.btn.ghost:hover{color:var(--ink)}
+.btn.bad{color:var(--bad);background:rgba(255,107,107,.07);border-color:rgba(255,107,107,.22)}
+.cf{background:var(--bad)!important;color:#fff!important;border-color:var(--bad)!important;box-shadow:0 8px 22px -10px rgba(255,107,107,.8)!important}
+.in{background:var(--field);border:1px solid var(--line);transition:border-color .15s,box-shadow .15s}
+.in:focus-within{border-color:rgba(255,216,74,.7);box-shadow:0 0 0 4px rgba(255,216,74,.12)}
+.in>svg{color:var(--mut)}
+label.f{color:var(--ink)}
+label.f small{color:var(--mut)}
+.err{color:var(--bad)}
+:focus-visible{outline:2px solid var(--y);outline-offset:3px}
+/* lock screen */
+.lockwrap{padding:48px 0 70px}
+.lock{max-width:430px;padding:30px 28px;gap:18px;animation:rise .45s ease both}
+.lock .art{width:76px;height:76px;border-radius:24px;background:linear-gradient(135deg,var(--y),var(--y2));position:relative;box-shadow:0 12px 40px -10px rgba(255,190,40,.7)}
+.lock .art::after{content:"";position:absolute;inset:-8px;border-radius:30px;border:1px solid rgba(255,216,74,.35);animation:ring 2.8s ease-out infinite}
+.lock .art svg{stroke:#14110a}
+.lock h2{font-size:26px;letter-spacing:-.02em}
+.lock p{color:var(--mut)}
+#legacyNote{background:rgba(255,216,74,.08)!important;border:1px solid rgba(255,216,74,.25)}
+.lock .alt{border-top:1px solid var(--line)}
+/* vault list */
+.tools{padding-top:24px}
+.meta{color:var(--mut)}
+.list{gap:14px}
+.item{padding:16px 16px 14px;transition:transform .2s,border-color .2s,box-shadow .2s;animation:rise .35s ease both}
+.item:hover{transform:translateY(-2px);border-color:rgba(255,216,74,.28);box-shadow:0 22px 44px -24px rgba(0,0,0,.9),0 0 0 1px rgba(255,216,74,.08)}
+.av{width:44px;height:44px;border-radius:13px;box-shadow:inset 0 -10px 18px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.45)}
+.nm b{font-size:16px;letter-spacing:-.005em}
+.nm span{color:var(--mut)}
+.mask{font:600 15px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.25em;color:var(--line2);user-select:none}
+.acts .btn{background:var(--field)}
+.acts .btn.pri{background:linear-gradient(135deg,var(--y),var(--y2))}
+.acts .btn.bad{background:rgba(255,107,107,.07)}
+.reveal{background:var(--field);border:1px solid var(--line);color:var(--y)}
+.note{border-left:2px solid var(--y);color:var(--mut)}
+.det .mono{background:var(--field);border:1px solid var(--line)}
+.tag{background:rgba(255,216,74,.12);color:var(--y);border:1px solid rgba(255,216,74,.25)}
+.empty .art{background:var(--soft);border:1px solid var(--line)}
+.empty .art svg{color:var(--y)}
+/* sheets, sync & security */
+.ov{background:rgba(4,6,9,.6);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.sheet{animation:up .28s ease both}
+.sheet::before{content:"";justify-self:center;width:40px;height:4px;border-radius:4px;background:var(--line2);margin:-8px 0 2px}
+.mkbox{background:var(--field);border:1px solid var(--line)}
+.mkout{background:#070a0e;border:1px solid var(--line)}
+.mkout .mono{color:var(--y)}
+.syc h2{font-size:19px;letter-spacing:-.01em}
+.syc a{color:var(--y)}
+.stat{background:var(--field);border:1px solid var(--line)}
+.stat.ok i{box-shadow:0 0 10px var(--good)}.stat.bad i{box-shadow:0 0 10px var(--bad)}.stat.busy i{box-shadow:0 0 10px var(--y)}
+.dev{background:var(--field);border:1px solid var(--line)}
+.devw{color:var(--bad)}
+.reclist{background:var(--field);border:1px solid var(--line)}
+.qr{border:1px solid var(--line)}
+#kitKey{background:var(--field)!important;border:1px dashed rgba(255,216,74,.55);color:var(--y);box-shadow:inset 0 0 30px rgba(255,216,74,.05)}
+.toast{background:#1a222d;color:var(--ink);border:1px solid var(--line2);box-shadow:0 18px 40px -16px rgba(0,0,0,.9)}
+.toast::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--y);margin-right:10px;vertical-align:middle;box-shadow:0 0 10px var(--y)}
+input[type=range]{accent-color:var(--y)}
+input[type=checkbox]{accent-color:var(--y)!important}
+.sbar,.meter{background:var(--soft)}
+@media(max-width:420px){.mask{display:none}}
+@media(max-width:600px){.brand h1{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tools #addBtn{flex:1 1 100%}.tabs{display:flex}.tabs button{flex:1;justify-content:center}}
+.mask{color:rgba(139,151,165,.55)}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes up{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes ring{0%{opacity:.9;transform:scale(.92)}100%{opacity:0;transform:scale(1.18)}}
+</style>
 <script src="vendor/qrcode.js"></script>
 <script src="app.js"></script>
 </body>
