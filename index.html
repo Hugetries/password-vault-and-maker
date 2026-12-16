@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#101418">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <style id="noframe">body{display:none!important}</style>
 <style>
@@ -78,7 +78,6 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
     </div>
     <nav class="tabs" role="tablist">
       <button id="t-vault" role="tab" aria-selected="true"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M12 9V7M12 17v-2M15 12h2M7 12h2"/></svg>Vault</button>
-      <button id="t-make" role="tab" aria-selected="false"><svg class="i" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3M15 8l2 2"/></svg>Make password</button>
       <button id="t-sync" role="tab" aria-selected="false"><svg class="i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg>Sync &amp; security</button>
     </nav>
   </div>
@@ -127,7 +126,8 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
           <label class="btn"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Restore backup file<input id="impFile2" type="file" accept=".json,application/json" hidden></label>
         </div>
         <div id="ghFirstBox" hidden style="display:grid;gap:10px;text-align:left">
-          <label class="f">GitHub token<small>The same token you used on your other device, or a new one with the gist permission.</small><span class="in"><input id="tok1" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_…"></span></label>
+          <label class="f">Private repository<small>The one your vault syncs to.</small><span class="in"><input id="repo1" autocomplete="off" spellcheck="false" value="vault-data"></span></label>
+          <label class="f">GitHub token<small>The same token as your other device, or a new one for that repository.</small><span class="in"><input id="tok1" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></span></label>
           <button class="btn pri" type="button" id="tok1Go">Download my vault</button>
         </div>
       </div>
@@ -171,54 +171,7 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
   </section>
 </main>
 
-<style>
-.mk{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;padding:22px 0 60px}
-@media(max-width:760px){.mk{grid-template-columns:minmax(0,1fr)}}
-.mkc{padding:20px;display:grid;gap:14px;align-content:start}
-.mkc h2{font-size:21px}
-.mkc p{margin:0;color:var(--mut);font-size:14px}
-.result{background:var(--band);color:#fff;border-radius:16px;padding:18px;display:grid;gap:12px}
-.result small{color:#aeb7c0;font-weight:700;font-size:13px}
-.result .mono{font-size:clamp(18px,4vw,24px);letter-spacing:.02em;min-height:1.4em}
-.result .row{display:flex;gap:8px;flex-wrap:wrap}
-.meter{height:6px;border-radius:9px;background:#2a333c;overflow:hidden}.meter i{display:block;height:100%;width:0;background:var(--y);transition:width .25s}
-.keyrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.keyst{font-size:13px;font-weight:700;color:var(--mut)}
-.keyst.ok{color:var(--good)}
-.steps{counter-reset:s;display:grid;gap:12px;margin:0;padding:0;list-style:none}
-.steps li{counter-increment:s;display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;font-size:14px;color:var(--mut)}
-.steps li::before{content:counter(s);width:30px;height:30px;border-radius:10px;background:var(--y);color:#101418;font-weight:800;display:grid;place-items:center}
-.steps b{color:var(--ink)}
-input[type=range]{width:100%;accent-color:var(--ink);height:40px}
-</style>
-<main class="wrap" id="v-make" hidden>
-  <div class="mk">
-    <section class="card mkc">
-      <h2>Make password</h2>
-      <p>Your easy plain text plus your saved key always make the same strong password.</p>
-      <label class="f">Plain text<span class="in"><input id="plain" type="password" autocomplete="off" placeholder="e.g. gmail andrew"><button type="button" id="plainShow">Show</button></span></label>
-      <label class="f">Key<span class="in"><input id="mkKey" type="password" autocomplete="off" spellcheck="false" placeholder="key1.…"><button type="button" id="mkKeyShow">Show</button></span></label>
-      <div class="keyrow"><button class="btn" id="newKey" type="button">Generate new key</button><button class="btn ghost" id="copyKey" type="button">Copy key</button></div>
-      <div class="keyst" id="keyNote"></div>
-      <label class="f">Length: <span id="lenV">20</span><input id="len" type="range" min="12" max="40" value="20"></label>
-      <div class="result">
-        <small>Your password</small>
-        <div class="mono" id="outPw">—</div>
-        <div class="meter"><i id="bar"></i></div>
-        <div class="row"><button class="btn yel" id="copyOut" type="button"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>Copy</button><button class="btn" id="toVault" type="button">Save to vault</button></div>
-      </div>
-    </section>
-    <section class="card mkc">
-      <h2>How it works</h2>
-      <ol class="steps">
-        <li><span>Unlock your vault and press <b>Generate new key</b> once. It's saved in your vault and filled in for you after that.</span></li>
-        <li><span>Use a different plain text for each site, like <b>gmail andrew</b> or <b>shopee andrew</b>.</span></li>
-        <li><span>To log in, type the same plain text and copy the result, on your phone or laptop.</span></li>
-        <li><span>It only works one way. Nobody can turn the password back into your plain text or key. Lose the key and the passwords can't be made again, so keep sync or backups on.</span></li>
-      </ol>
-    </section>
-  </div>
-</main>
+
 
 <style>
 .sy{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:22px 0 60px}
@@ -238,22 +191,24 @@ input[type=range]{width:100%;accent-color:var(--ink);height:40px}
   <div class="sy">
     <section class="card syc">
       <h2>Sync with GitHub</h2>
-      <p>Your vault is copied to a secret gist on your GitHub account so your phone and laptop stay the same. Only encrypted data is uploaded.</p>
+      <p>Your encrypted vault is saved to a <b style="color:var(--ink)">private repository</b> on your GitHub account, so your phone and laptop stay the same. Nobody can download it without your token, and even then it's encrypted.</p>
       <div class="stat" id="ghStat"><i></i><span id="ghStatTxt">Unlock your vault to set up sync.</span></div>
+      <div class="stat bad" id="oldGist" hidden style="display:grid;gap:8px"><span>Sync now uses a private repository. Your old secret gist still holds an encrypted copy that anyone with its link can download. <a id="oldGistLink" target="_blank" rel="noopener">Open the old gist</a> → <b>Delete</b>.</span><button class="btn" id="oldGistDone" type="button">I deleted it</button></div>
       <div id="ghSetup" hidden style="display:grid;gap:12px">
         <ol>
-          <li>Open <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Password%20vault%20sync" target="_blank" rel="noopener">GitHub → new token</a> (signed in as you).</li>
-          <li>Set <b>Expiration</b> to what you like, keep only <b>gist</b> ticked, then <b>Generate token</b>.</li>
-          <li>Copy the token (starts with <b>ghp_</b>) and paste it here.</li>
+          <li><a href="https://github.com/new?name=vault-data&amp;visibility=private" target="_blank" rel="noopener">Create a repository</a> named <b>vault-data</b>, choose <b>Private</b>, then <b>Create repository</b>.</li>
+          <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → new fine-grained token</a>. Choose an <b>Expiration</b>, then under <b>Repository access</b> pick <b>Only select repositories</b> → <b>vault-data</b>.</li>
+          <li>Under <b>Permissions → Repository permissions</b> set <b>Contents</b> to <b>Read and write</b>. Click <b>Generate token</b> and copy it (starts with <b>github_pat_</b>).</li>
         </ol>
-        <label class="f">GitHub token<span class="in"><input id="tok" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_…"></span></label>
+        <label class="f">Private repository<span class="in"><input id="repo" autocomplete="off" spellcheck="false" value="vault-data"></span></label>
+        <label class="f">GitHub token<span class="in"><input id="tok" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></span></label>
         <button class="btn pri" id="ghConnect" type="button">Connect and sync</button>
       </div>
       <div id="ghOn" hidden class="row2">
         <button class="btn pri" id="syncNow" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg>Sync now</button>
         <button class="btn bad" id="ghOff" type="button">Disconnect this device</button>
       </div>
-      <p>The token is stored on this device only, locked with your master password. Do this once on each device with the same token.</p>
+      <p>The token only works on that one repository and is stored on this device only, locked with your master password. Use the same repository and token on each device.</p>
     </section>
     <section class="card syc">
       <h2>Backup file</h2>
@@ -263,6 +218,13 @@ input[type=range]{width:100%;accent-color:var(--ink);height:40px}
         <label class="btn"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Import backup<input id="impFile" type="file" accept=".json,application/json" hidden></label>
       </div>
       <p class="err" id="bkMsg" style="color:var(--ink)"></p>
+    </section>
+    <section class="card syc" id="keyCard">
+      <h2>Make-password key</h2>
+      <p>Used by <b style="color:var(--ink)">Or make it from your key</b> when you add a password. Make it once; it's saved in your vault and synced. If you replace it, passwords made with the old key can't be made again.</p>
+      <label class="f">Your key<span class="in"><input id="mkKey" type="password" autocomplete="off" spellcheck="false" readonly placeholder="No key yet"><button type="button" id="mkKeyShow">Show</button></span></label>
+      <div class="keyst" id="keyNote"></div>
+      <div class="row2"><button class="btn pri" id="newKey" type="button">Generate new key</button><button class="btn" id="copyKey" type="button">Copy key</button></div>
     </section>
     <section class="card syc" id="tfaCard">
       <h2>Two-step login</h2>
@@ -290,12 +252,13 @@ input[type=range]{width:100%;accent-color:var(--ink);height:40px}
     </section>
     <section class="card syc" id="secCard">
       <h2>Change master password</h2>
-      <p>Re-locks every saved password and key with a new master password. Your other synced devices will ask for the new one.</p>
+      <p>Re-locks every saved password and key with a new master password. Needs your current master password and, if two-step login is on, your authenticator code. Your other synced devices will ask for the new one.</p>
       <div id="cpBox" style="display:grid;gap:12px">
         <label class="f">Current master password<span class="in"><input id="cpOld" type="password" autocomplete="off"></span></label>
         <label class="f">New master password<span class="in"><input id="cpNew" type="password" autocomplete="off"></span></label>
         <div class="str"><div class="sbar"><i id="cBar"></i></div><span id="cTxt"></span></div>
         <label class="f">Type the new one again<span class="in"><input id="cpNew2" type="password" autocomplete="off"></span></label>
+        <label class="f" id="cpCodeWrap" hidden>Code from your authenticator app<small>Or a recovery code. Needed because two-step login is on.</small><span class="in"><input id="cpCode" inputmode="numeric" autocomplete="one-time-code" class="mono"></span></label>
         <div class="err" id="cpErr" role="alert"></div>
         <button class="btn pri" id="cpGo" type="button">Change master password</button>
       </div>
@@ -325,6 +288,16 @@ input[type=range]{width:100%;accent-color:var(--ink);height:40px}
 .sheet h2{font-size:21px}
 .sheet .row{display:flex;gap:8px;flex-wrap:wrap}.sheet .row .btn{flex:1}
 @media(max-width:600px){.ov{place-items:end center;padding:0}.sheet{border-radius:22px 22px 0 0;max-height:92dvh}}
+.mkbox{display:grid;gap:10px;background:var(--soft);border-radius:16px;padding:14px}
+.mkbox h3{font-size:15px;display:flex;align-items:center;gap:8px}
+.mkbox small{color:var(--mut);font-size:13px}
+.mkrow{display:flex;gap:8px;align-items:center}.mkrow .in{flex:1}
+.mkout{display:flex;gap:10px;align-items:center;background:var(--band);color:#fff;border-radius:12px;padding:10px 12px;min-height:46px}
+.mkout .mono{flex:1;font-size:16px}
+.mkout small{color:#aeb7c0}
+.keyst{font-size:13px;font-weight:700;color:var(--mut)}.keyst.ok{color:var(--good)}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--mut);margin-left:6px;vertical-align:middle}
+input[type=range]{width:100%;accent-color:var(--ink);height:36px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:700;font-size:15px;transition:.2s;z-index:30;pointer-events:none;max-width:calc(100% - 32px)}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 </style>
@@ -332,8 +305,16 @@ input[type=range]{width:100%;accent-color:var(--ink);height:40px}
   <form class="card sheet" id="form" role="dialog" aria-modal="true" aria-labelledby="fTitle">
     <h2 id="fTitle">Add password</h2>
     <label class="f">Site or app<span class="in"><input id="fSite" placeholder="gmail.com" autocomplete="off"></span></label>
-    <label class="f">Username or email<span class="in"><input id="fUser" autocomplete="off"></span></label>
+    <label class="f">Username or email<small>So you know which account this password is for.</small><span class="in"><input id="fUser" autocomplete="off" placeholder="andrewwijaya555@gmail.com"></span></label>
     <label class="f">Password<span class="in"><input id="fPw" type="password" autocomplete="off" class="mono"><button type="button" id="fPwShow">Show</button><button type="button" id="fGen">Generate</button></span></label>
+    <div class="mkbox" id="mkBox">
+      <h3><svg class="i" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3M15 8l2 2"/></svg>Or make it from your key</h3>
+      <small>An easy plain text plus your saved key always makes the same strong password, so you can make it again on any device.</small>
+      <div class="mkrow"><span class="in"><input id="plain" autocomplete="off" spellcheck="false" placeholder="e.g. gmail andrew"></span><button class="btn" type="button" id="suggest">Site + username</button></div>
+      <label class="f">Length: <span id="lenV">20</span><input id="len" type="range" min="12" max="40" value="20"></label>
+      <div class="mkout"><span class="mono" id="outPw">—</span><small id="mkUsed"></small></div>
+      <div class="keyst" id="mkNoKey" hidden>No key yet. Create one in <b>Sync &amp; security → Make-password key</b>.</div>
+    </div>
     <label class="f">Note (optional)<span class="in"><textarea id="fNote" rows="2"></textarea></span></label>
     <div class="err" id="fErr" role="alert"></div>
     <div class="row"><button class="btn" type="button" id="fCancel">Cancel</button><button class="btn pri" type="submit" id="fSave">Save</button></div>

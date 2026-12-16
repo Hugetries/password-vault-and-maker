@@ -3,7 +3,7 @@ if(window.top!==window.self)throw new Error('Refusing to run inside a frame'); /
 document.getElementById('noframe').remove();
 const $=id=>document.getElementById(id);
 const te=new TextEncoder(),td=new TextDecoder();
-const PREV='pwvault-prev-v1',FAIL='pwvault-fail-v1',ITER=600000,CHECK='vault-ok-v1',CHECK2='vault-ok-v2',LOCK_MS=5*60*1000,STORE='pwvault-store-v1',SYNC='pwvault-sync-v1',GFILE='password-vault.json';
+const PREV='pwvault-prev-v1',FAIL='pwvault-fail-v1',ITER=600000,CHECK='vault-ok-v1',CHECK2='vault-ok-v2',LOCK_MS=5*60*1000,STORE='pwvault-store-v1',SYNC='pwvault-sync-v1';
 const b64=u=>{let s='';for(const b of u)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const unb64=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
 const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
@@ -46,7 +46,7 @@ async function copy(text,what){
   clearTimeout(clipT);clipAt=Date.now()+30000;clipT=setTimeout(clearClip,30000);toast(what+' copied · clears in 30s');
 }
 const toggle=(inp,btn)=>{$(btn).onclick=()=>{const i=$(inp),s=i.type==='password';i.type=s?'text':'password';$(btn).textContent=s?'Hide':'Show'}};
-toggle('mp','mpShow');toggle('fPw','fPwShow');toggle('plain','plainShow');toggle('mkKey','mkKeyShow');
+toggle('mp','mpShow');toggle('fPw','fPwShow');toggle('mkKey','mkKeyShow');
 
 // master password strength
 const WEAK=['password','123456','qwerty','abc123','iloveyou','admin','welcome','letmein','andrew','malaysia','111111','000000'];
@@ -64,8 +64,8 @@ $('mp').addEventListener('input',()=>{if(!meta)showStr($('mp').value,'sBar','sTx
 $('cpNew').addEventListener('input',()=>showStr($('cpNew').value,'cBar','cTxt'));
 
 // tabs
-function tab(t){['vault','make','sync'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k===t);$('v-'+k).hidden=k!==t})}
-$('t-vault').onclick=()=>tab('vault');$('t-make').onclick=()=>tab('make');$('t-sync').onclick=()=>tab('sync');
+function tab(t){['vault','sync'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k===t);$('v-'+k).hidden=k!==t})}
+$('t-vault').onclick=()=>tab('vault');$('t-sync').onclick=()=>tab('sync');
 
 // ---------- validation of anything loaded from storage, backups or GitHub ----------
 const MAXB=5*1024*1024,B64=/^[A-Za-z0-9_-]+$/,IDRE=/^(vault|mkkey|totp|e-[A-Za-z0-9_-]{1,40})$/;
@@ -121,8 +121,8 @@ function showLock(){
 }
 function lock(){
   strict=false;tfaSecret=null;recShown=null;stage2=null;codeStage(false);vk=null;token=null;savedKey=null;dec.clear();open.clear();details.clear();editId=null;armed=null;closeForm();
-  ['mp','mp2','fPw','fSite','fUser','fNote','q','mkKey','plain','tok','cpOld','cpNew','cpNew2','wipeTxt','code','tfaCode','tfaOffCode'].forEach(i=>$(i).value='');
-  $('outPw').textContent='—';$('bar').style.width='0';$('list').replaceChildren();keyNote();tab('vault');showLock();
+  ['mp','mp2','fPw','fSite','fUser','fNote','q','mkKey','plain','tok','cpOld','cpNew','cpNew2','cpCode','wipeTxt','repo','repo1','code','tfaCode','tfaOffCode'].forEach(i=>$(i).value='');
+  $('outPw').textContent='—';$('list').replaceChildren();keyNote();tab('vault');showLock();
 }
 $('lockBtn').onclick=lock;
 async function finishUnlock(){localStorage.removeItem(FAIL);if(!strict)await migrate();await decryptAll();loadKey();showVault();bump();await loadToken()}
@@ -208,7 +208,7 @@ function render(){
   for(const r of rows){
     const it=el('article','card item'),top=el('div','top');
     const av=el('div','av',(r.site.replace(/^https?:\/\/(www\.)?/,'')[0]||'?').toUpperCase());av.style.background=colorOf(r.site);
-    const nm=el('div','nm');nm.append(el('b','',r.site),el('span','',r.user||'No username'));top.append(av,nm);it.append(top);
+    const nm=el('div','nm'),bt=el('b','',r.site);if(r.mk)bt.append(el('span','tag','Made from key'));nm.append(bt,el('span','',r.user||'No username'));top.append(av,nm);it.append(top);
     const acts=el('div','acts');
     const cp=ab('copy','Copy password','pri grow',async()=>copy(await plainOf(r.id),'Password'),true);acts.append(cp);
     if(r.user)acts.append(ab('user','Copy username','',()=>copy(r.user,'Username')));
@@ -222,7 +222,7 @@ function render(){
     acts.append(del);it.append(acts);
     if(open.has(r.id)){const p=el('div','reveal mono','…');it.append(p);plainOf(r.id).then(t=>p.textContent=t).catch(()=>p.textContent='Could not decrypt')}
     if(r.note)it.append(el('div','note',r.note));
-    if(details.has(r.id)&&r.k){const dt=el('div','det');dt.append(el('b','','Encrypted password'),el('div','mono','enc1.'+r.raw.p),el('b','','Its own key (locked by your master password)'),el('div','mono','key1.'+r.k));it.append(dt)}
+    if(details.has(r.id)&&r.k){const dt=el('div','det');if(r.mk)dt.append(el('b','','Made from plain text'),el('div','mono',r.mk.plain+'  ·  '+r.mk.len+' characters'));dt.append(el('b','','Encrypted password'),el('div','mono','enc1.'+r.raw.p),el('b','','Its own key (locked by your master password)'),el('div','mono','key1.'+r.k));it.append(dt)}
     list.append(it);
   }
 }
@@ -231,16 +231,19 @@ $('q').addEventListener('input',render);
 // add / edit sheet
 function openForm(id){
   editId=id;$('ov').hidden=false;$('fErr').textContent='';$('fPw').type='password';$('fPwShow').textContent='Show';
-  if(id){const d=dec.get(id);$('fTitle').textContent='Edit password';$('fSite').value=d.site;$('fUser').value=d.user||'';$('fNote').value=d.note||'';$('fPw').value='';plainOf(id).then(t=>{if(editId===id)$('fPw').value=t})}
+  made=null;$('plain').value='';$('mkUsed').textContent='';$('outPw').textContent='—';
+  if(id){const d=dec.get(id);$('fTitle').textContent='Edit password';$('fSite').value=d.site;$('fUser').value=d.user||'';$('fNote').value=d.note||'';$('fPw').value='';plainOf(id).then(t=>{if(editId===id)$('fPw').value=t});
+    if(d.mk){$('plain').value=d.mk.plain;$('len').value=d.mk.len;$('lenV').textContent=d.mk.len;made={...d.mk,pw:null};remake(true)}}
   else{$('fTitle').textContent='Add password';['fSite','fUser','fNote','fPw'].forEach(i=>$(i).value='')}
+  $('mkNoKey').hidden=!!savedKey;
   setTimeout(()=>$('fSite').focus(),30);
 }
-function closeForm(){$('ov').hidden=true;editId=null;$('fPw').value=''}
+function closeForm(){$('ov').hidden=true;editId=null;made=null;$('fPw').value='';$('plain').value='';$('outPw').textContent='—'}
 $('addBtn').onclick=()=>openForm(null);
 $('fCancel').onclick=closeForm;
 $('ov').addEventListener('click',e=>{if(e.target===$('ov'))closeForm()});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)closeForm()});
-$('fGen').onclick=()=>{$('fPw').value=genPw();$('fPw').type='text';$('fPwShow').textContent='Hide'};
+$('fGen').onclick=()=>{made=null;$('mkUsed').textContent='';$('fPw').value=genPw();$('fPw').type='text';$('fPwShow').textContent='Hide'};
 $('form').onsubmit=async e=>{
   e.preventDefault();$('fErr').textContent='';
   const site=$('fSite').value.trim(),user=$('fUser').value.trim(),note=$('fNote').value.trim(),pw=$('fPw').value;
@@ -249,7 +252,8 @@ $('form').onsubmit=async e=>{
   try{
     const raw=rnd(32),k=await aesKey(raw,['encrypt']);
     const id=editId||'e-'+b64(rnd(9)),wasEdit=!!editId,t=Date.now();
-    const p=await encB(k,te.encode(pw)),m=await encDoc(id,t,te.encode(JSON.stringify({site,user,note,k:b64(raw)})));
+    const mk=made&&made.pw===pw?{plain:made.plain,len:made.len}:undefined;
+    const p=await encB(k,te.encode(pw)),m=await encDoc(id,t,te.encode(JSON.stringify({site,user,note,k:b64(raw),mk})));
     closeForm();setDoc(id,{p,m,t});toast(wasEdit?'Saved changes':'Password saved');
   }catch(x){$('fErr').textContent='Could not save. Try again.'}
   finally{$('fSave').disabled=false}
@@ -260,66 +264,81 @@ async function makePw(plain,key,L){
   const k=await crypto.subtle.importKey('raw',te.encode(plain),'PBKDF2',false,['deriveBits']);
   return pick(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:te.encode('mkpw-v1|'+key),iterations:200000},k,4096)),L);
 }
-let mkJob=0,mkT;
-function remake(){
+let mkJob=0,mkT,made=null;
+// keepPw: when opening an existing entry, show the made password without replacing what is saved
+function remake(keepPw){
   clearTimeout(mkT);const my=++mkJob,p=$('plain').value,k=$('mkKey').value.trim(),L=+$('len').value;
-  if(!p||!k){$('outPw').textContent='—';$('bar').style.width='0';return}
+  if(!p||!k){$('outPw').textContent='—';$('mkUsed').textContent='';if(!keepPw)made=null;return}
   $('outPw').textContent='Working…';
-  mkT=setTimeout(async()=>{const r=await makePw(p,k,L);if(my!==mkJob)return;$('outPw').textContent=r||'Try a longer length';$('bar').style.width=Math.min(100,L*6.3/1.28)+'%'},250);
+  mkT=setTimeout(async()=>{const r=await makePw(p,k,L);if(my!==mkJob)return;$('outPw').textContent=r||'Try a longer length';if(!r)return;
+    if(keepPw===true){if(made)made.pw=$('fPw').value===r?r:null;$('mkUsed').textContent=made&&made.pw?'in use':'';return}
+    made={plain:p,len:L,pw:r};$('fPw').value=r;$('mkUsed').textContent='in use';},250);
 }
-['plain','mkKey'].forEach(i=>$(i).addEventListener('input',remake));
-$('len').addEventListener('input',()=>{$('lenV').textContent=$('len').value;remake()});
+$('plain').addEventListener('input',()=>remake());
+$('suggest').onclick=()=>{const v=[$('fSite').value.trim(),$('fUser').value.trim()].filter(Boolean).join(' ');if(!v){toast('Type the site and username first');return}$('plain').value=v;remake()};
+$('len').addEventListener('input',()=>{$('lenV').textContent=$('len').value;if($('plain').value)remake()});
 function keyNote(){
   const n=$('keyNote');n.className='keyst';n.replaceChildren();
-  if(!vk){n.append('Vault locked. Unlock it to fill in your saved key. ');const g=el('button','btn ghost','Go to vault');g.type='button';g.style.minHeight='36px';g.onclick=()=>tab('vault');n.append(g)}
-  else if(savedKey){n.classList.add('ok');n.textContent='✓ Your saved key is filled in'}
+  $('keyCard').hidden=!vk;
+  if(!vk)n.textContent='Unlock your vault to see your key.';
+  else if(savedKey){n.classList.add('ok');n.textContent='✓ Key saved in your vault and used for Make password'}
   else n.textContent='No key yet. Press Generate new key to make your first one.';
 }
 async function loadKey(){
   if(!vk)return;
   if(keyDoc){try{savedKey=td.decode(await decDoc('mkkey',keyDoc))}catch(e){savedKey=null}}else savedKey=null;
-  if(savedKey&&$('mkKey').value!==savedKey&&!$('mkKey').matches(':focus')){$('mkKey').value=savedKey;remake()}
+  if(savedKey&&$('mkKey').value!==savedKey){$('mkKey').value=savedKey}
   keyNote();
 }
 $('newKey').onclick=async()=>{
   if(!vk){keyNote();toast('Unlock your vault first');return}
   if(savedKey&&!keyArm){keyArm=true;$('newKey').textContent='Replace key? Tap again';$('newKey').classList.add('cf');setTimeout(()=>{keyArm=false;$('newKey').textContent='Generate new key';$('newKey').classList.remove('cf')},5000);return}
   keyArm=false;$('newKey').textContent='Generate new key';$('newKey').classList.remove('cf');
-  const k='key1.'+b64(rnd(32));savedKey=k;$('mkKey').value=k;const kt=Date.now();setDoc('mkkey',{m:await encDoc('mkkey',kt,te.encode(k)),t:kt});remake();keyNote();toast('New key saved');
+  const k='key1.'+b64(rnd(32));savedKey=k;$('mkKey').value=k;const kt=Date.now();setDoc('mkkey',{m:await encDoc('mkkey',kt,te.encode(k)),t:kt});keyNote();toast('New key saved');
 };
 $('copyKey').onclick=()=>{const k=$('mkKey').value.trim();if(k)copy(k,'Key')};
-$('copyOut').onclick=()=>{const t=$('outPw').textContent;if(t&&t!=='—'&&t!=='Working…')copy(t,'Password')};
-$('toVault').onclick=()=>{
-  const pw=$('outPw').textContent;if(!pw||pw==='—'||pw==='Working…')return;
-  if(!vk){toast('Unlock your vault first');tab('vault');return}
-  tab('vault');openForm(null);$('fPw').value=pw;$('fNote').value='Made with Make password';
-};
 
-// ---------- GitHub gist sync ----------
+
+// ---------- GitHub sync (private repository) ----------
 let pendingRemote=null,paused=false,token=null,syncing=false,again=false,syncQ,lastOk=0,syncState={s:'off',t:'Not connected'};
+const RFILE='vault.json',DEFREPO='vault-data';
 const cfg=()=>readJ(SYNC,{});const setCfg=c=>localStorage.setItem(SYNC,JSON.stringify(c));
-async function gh(path,opt={},tk=token){
-  const r=await fetch('https://api.github.com'+path,{...opt,headers:{Authorization:'Bearer '+tk,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
+const syncOn=()=>{const c=cfg();return !!(c.tok&&c.repo)};
+function b64std(u){let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)}
+async function gh(path,opt={},tk=token,accept='application/vnd.github+json'){
+  const r=await fetch('https://api.github.com'+path,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+tk,Accept:accept,'X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
   if(r.status===401)throw Object.assign(new Error('Your GitHub token is wrong or has expired.'),{auth:true});
   if(r.status===404)return null;
+  if(r.status===409||r.status===422&&opt.method==='PUT')throw Object.assign(new Error('Changed on another device'),{conflict:true});
+  if(r.status===403)throw Object.assign(new Error("Your token can't use that repository. Give it Contents: Read and write for it."),{perm:true});
   if(!r.ok)throw new Error('GitHub error '+r.status);
-  return r.json();
+  return accept.endsWith('raw+json')?r.text():r.json();
 }
-async function findGist(tk){
-  const id=cfg().gist;
-  if(id){const g=await gh('/gists/'+id,{},tk);if(g&&g.files[GFILE])return g}
-  for(let page=1;page<=5;page++){
-    const l=await gh('/gists?per_page=100&page='+page,{},tk);if(!l||!l.length)break;
-    const hit=l.find(g=>g.files&&g.files[GFILE]);if(hit)return gh('/gists/'+hit.id,{},tk);
-    if(l.length<100)break;
-  }
-  return null;
+const repoPath=repo=>'/repos/'+repo.split('/').map(encodeURIComponent).join('/');
+async function resolveRepo(name,tk){
+  name=(name||DEFREPO).trim().replace(/^https:\/\/github\.com\//,'').replace(/\/+$/,'');
+  if(!/^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)?$/.test(name))throw new Error('That repository name looks wrong.');
+  if(!name.includes('/')){const u=await gh('/user',{},tk);if(!u)throw new Error('Token not accepted');name=u.login+'/'+name}
+  await checkPrivate(name,tk);return name;
 }
-async function remoteStore(g,tk){
-  const f=g.files[GFILE];let txt=f.content;
-  if(f.truncated){const r=await fetch(f.raw_url);txt=await r.text()}
+async function checkPrivate(repo,tk){
+  const r=await gh(repoPath(repo),{},tk);
+  if(!r)throw new Error(`Repository ${repo} not found. Create it as a private repository, and make sure your token is allowed to use it.`);
+  if(r.private!==true)throw Object.assign(new Error(`${repo} is PUBLIC. Make it private (Settings → Danger Zone → Change visibility) before syncing.`),{pub:true});
+}
+async function readRemote(repo,tk){
+  const r=await gh(repoPath(repo)+'/contents/'+RFILE,{},tk);
+  if(!r)return {rs:null,sha:null};
+  let txt;
+  if(r.encoding==='base64'&&r.content)txt=td.decode(unb64(r.content.replace(/\s/g,'').replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')));
+  else txt=await gh(repoPath(repo)+'/contents/'+RFILE,{},tk,'application/vnd.github.raw+json');
   if(txt.length>MAXB)throw new Error('The copy on GitHub is too large. Something is wrong with it.');
-  const j=JSON.parse(txt);return sanitize(j&&j.store);
+  return {rs:sanitize(JSON.parse(txt).store),sha:r.sha};
+}
+async function writeRemote(repo,tk,st,sha){
+  const body={message:'Update vault (encrypted)',content:b64std(te.encode(JSON.stringify({app:'password-vault',v:2,updated:Date.now(),store:st})))};
+  if(sha)body.sha=sha;
+  return gh(repoPath(repo)+'/contents/'+RFILE,{method:'PUT',body:JSON.stringify(body)},tk);
 }
 function merge(a,b){
   a=sanitize(a);b=sanitize(b);const out={...a};
@@ -332,47 +351,51 @@ function merge(a,b){
 const live=s=>Object.entries(s).some(([id,d])=>id!=='vault'&&!d.del);
 function setSync(s,t){syncState={s,t};syncUI()}
 function syncUI(){
-  const on=!!cfg().tok;
+  const on=syncOn(),c=cfg();
   $('syncPill').hidden=!on;$('syncPill').className='pill '+({ok:'ok',busy:'busy',bad:'bad'}[syncState.s]||'');$('syncTxt').textContent=syncState.t;
   $('ghSetup').hidden=!vk||on;$('ghOn').hidden=!vk||!on;
   const st=$('ghStat');st.className='stat '+({ok:'ok',busy:'busy',bad:'bad'}[syncState.s]||'');
-  $('ghStatTxt').textContent=!vk?(on?'Sync is set up. Unlock your vault to sync.':'Unlock your vault to set up sync.'):on||syncState.s==='bad'?syncState.t:'Not connected yet.';
+  $('ghStatTxt').textContent=!vk?(on?'Sync is set up. Unlock your vault to sync.':'Unlock your vault to set up sync.'):on?(syncState.s==='ok'?'Synced with private repository '+c.repo:syncState.t):syncState.s==='bad'?syncState.t:'Not connected yet.';
   $('lastSync').textContent=on&&lastOk?'Synced '+new Date(lastOk).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'';
+  const og=c.oldGist||c.gist;$('oldGist').hidden=!og;if(og){$('oldGistLink').href='https://gist.github.com/'+encodeURIComponent(og)}
+  $('secCard').hidden=!vk;$('cpCodeWrap').hidden=!totpOn();
 }
 function queueSync(ms=1500){if(!token)return;clearTimeout(syncQ);syncQ=setTimeout(sync,ms)}
 async function sync(){
   if(!token||!vk||paused)return;
   if(syncing){again=true;return}
   syncing=true;setSync('busy','Syncing…');
+  const repo=cfg().repo;
   try{
-    const c=cfg();let g=await findGist(token),rs=g?await remoteStore(g,token):null;
-    let overwrite=false;
-    if(rs&&rs.vault&&store.vault&&rs.vault.salt!==store.vault.salt&&rs.vault.prev===store.vault.salt&&(rs.vault.t||0)>(store.vault.t||0)){
-      const tk=token;pendingRemote=rs;lock();pendingTok=tk;setSync('busy','Waiting for new password');
-      $('lkErr').textContent='Your master password was changed on another device. Enter the NEW master password. (Your current one still opens this device if you did not change it.)';return;
+    await checkPrivate(repo,token);
+    for(let attempt=0;;attempt++){
+      const {rs,sha}=await readRemote(repo,token);
+      let overwrite=false;
+      if(rs&&rs.vault&&store.vault&&rs.vault.salt!==store.vault.salt&&rs.vault.prev===store.vault.salt&&(rs.vault.t||0)>(store.vault.t||0)){
+        const tk=token;pendingRemote=rs;lock();pendingTok=tk;setSync('busy','Waiting for new password');
+        $('lkErr').textContent='Your master password was changed on another device. Enter the NEW master password. (Your current one still opens this device if you did not change it.)';return;
+      }
+      if(rs&&rs.vault&&store.vault&&rs.vault.salt!==store.vault.salt&&store.vault.prev===rs.vault.salt)overwrite=true;
+      else if(rs&&rs.vault&&store.vault&&rs.vault.salt!==store.vault.salt){
+        if(!live(store)&&!store.mkkey){localStorage.setItem(PREV,JSON.stringify(store));store=rs;save(true);setSync('ok','Synced');lock();toast('Downloaded your vault from GitHub');$('lkErr').textContent='Your vault was downloaded from GitHub. Unlock it with its master password.';return}
+        throw new Error('GitHub has a different vault. Disconnect, or export and clear this one first.');
+      }
+      const merged=rs&&!overwrite?merge(store,rs):store;
+      let rejected=0;
+      for(const id of Object.keys(merged)){
+        if(id==='vault'||merged[id]===store[id])continue;
+        if(!(await verifyDoc(id,merged[id]))){rejected++;if(store[id])merged[id]=store[id];else delete merged[id]}
+      }
+      if(rejected)setTimeout(()=>toast(`Ignored ${rejected} record${rejected>1?'s':''} from GitHub that failed the integrity check`),600);
+      if(JSON.stringify(merged)!==JSON.stringify(store)){store=merged;save(true)}
+      if(rs&&JSON.stringify(merged)===JSON.stringify(rs))break;
+      try{await writeRemote(repo,token,merged,sha);break}
+      catch(e){if(!e.conflict||attempt>=2)throw e}
     }
-    if(rs&&rs.vault&&store.vault&&rs.vault.salt!==store.vault.salt&&store.vault.prev===rs.vault.salt)overwrite=true;
-    else if(rs&&rs.vault&&store.vault&&rs.vault.salt!==store.vault.salt){
-      if(!live(store)&&!store.mkkey){localStorage.setItem(PREV,JSON.stringify(store));store=rs;save(true);setSync('ok','Synced');lock();toast('Downloaded your vault from GitHub');$('lkErr').textContent='Your vault was downloaded from GitHub. Unlock it with its master password.';return}
-      throw new Error('GitHub has a different vault. Disconnect, or export and clear this one first.');
-    }
-    const merged=rs&&!overwrite?merge(store,rs):store;
-    let rejected=0;
-    for(const id of Object.keys(merged)){
-      if(id==='vault'||merged[id]===store[id])continue;
-      if(!(await verifyDoc(id,merged[id]))){rejected++;if(store[id])merged[id]=store[id];else delete merged[id]}
-    }
-    if(rejected)setTimeout(()=>toast(`Ignored ${rejected} record${rejected>1?'s':''} from GitHub that failed the integrity check`),600);
-    if(JSON.stringify(merged)!==JSON.stringify(store)){store=merged;save(true)}
-    if(!rs||JSON.stringify(merged)!==JSON.stringify(rs)){
-      const body=JSON.stringify({files:{[GFILE]:{content:JSON.stringify({app:'password-vault',v:1,updated:Date.now(),store:merged})}}});
-      if(g)await gh('/gists/'+g.id,{method:'PATCH',body});
-      else g=await gh('/gists',{method:'POST',body:JSON.stringify({description:'Password vault (encrypted)',public:false,...JSON.parse(body)})});
-    }
-    if(g&&c.gist!==g.id){c.gist=g.id;setCfg(c)}
     lastOk=Date.now();setSync('ok','Synced');
   }catch(e){
-    setSync('bad',e.auth?'Token expired':(navigator.onLine===false||e instanceof TypeError)?'Offline':'Sync problem');
+    if(e.pub){paused=true}
+    setSync('bad',e.auth?'Token expired':e.pub?'Repository is public':e.perm?'No access to repository':(navigator.onLine===false||e instanceof TypeError)?'Offline':'Sync problem');
     if(e.message&&!(e instanceof TypeError))toast(e.message);
   }finally{syncing=false;if(again){again=false;queueSync(500)}}
 }
@@ -380,18 +403,21 @@ setInterval(()=>{if(token&&vk&&!document.hidden)sync()},60000);
 addEventListener('online',()=>queueSync(500));
 async function saveToken(tk){const c=cfg();c.tok=await encB(vk,te.encode(tk));c.salt=store.vault.salt;setCfg(c)}
 async function loadToken(){
-  const c=cfg();if(pendingTok){await saveToken(pendingTok);token=pendingTok;pendingTok=null}
-  else if(c.tok&&c.salt===(meta&&meta.salt)){try{token=td.decode(await decB(vk,c.tok))}catch(e){token=null}}
+  const c=cfg();if(pendingTok&&c.repo){await saveToken(pendingTok);token=pendingTok;pendingTok=null}
+  else if(c.tok&&c.repo&&c.salt===(meta&&meta.salt)){try{token=td.decode(await decB(vk,c.tok))}catch(e){token=null}}
   syncUI();if(token)sync();
 }
 $('ghConnect').onclick=async()=>{
   const tk=$('tok').value.trim();if(!tk){toast('Paste your GitHub token first');return}
-  $('ghConnect').disabled=true;setSync('busy','Checking token…');
-  try{paused=false;const u=await gh('/user',{},tk);if(!u)throw new Error('Token not accepted');await saveToken(tk);token=tk;$('tok').value='';toast('Connected as '+u.login);await sync()}
-  catch(e){setSync('bad',e.auth?'Token not accepted':'Could not reach GitHub');toast(e.auth?'GitHub did not accept that token':'Could not reach GitHub. Check your connection.')}
+  $('ghConnect').disabled=true;setSync('busy','Checking token and repository…');
+  try{
+    paused=false;const repo=await resolveRepo($('repo').value,tk);
+    const c=cfg();c.repo=repo;if(c.gist){c.oldGist=c.gist;delete c.gist}setCfg(c);await saveToken(tk);token=tk;$('tok').value='';toast('Connected to '+repo);await sync();
+  }catch(e){setSync('bad',e.auth?'Token not accepted':e.message||'Could not reach GitHub');toast(e.auth?'GitHub did not accept that token':e.message||'Could not reach GitHub. Check your connection.')}
   finally{$('ghConnect').disabled=false;syncUI()}
 };
-$('syncNow').onclick=()=>sync();
+$('syncNow').onclick=()=>{paused=false;sync()};
+$('oldGistDone').onclick=()=>{const c=cfg();delete c.oldGist;delete c.gist;setCfg(c);syncUI()};
 let offArm=false;
 $('ghOff').onclick=()=>{
   if(!offArm){offArm=true;$('ghOff').textContent='Tap again to disconnect';setTimeout(()=>{offArm=false;$('ghOff').textContent='Disconnect this device'},4000);return}
@@ -404,9 +430,9 @@ $('tok1Go').onclick=async()=>{
   const tk=$('tok1').value.trim();if(!tk){$('lkErr').textContent='Paste your GitHub token';return}
   $('tok1Go').disabled=true;$('lkErr').textContent='';
   try{
-    const g=await findGist(tk);if(!g)throw new Error('No vault found on that GitHub account yet. Set up sync on your other device first.');
-    const rs=await remoteStore(g,tk);if(!rs.vault)throw new Error('The vault on GitHub is empty.');
-    store=rs;setCfg({gist:g.id});pendingTok=tk;$('tok1').value='';save(true);$('ghFirstBox').hidden=true;
+    const repo=await resolveRepo($('repo1').value,tk);
+    const {rs}=await readRemote(repo,tk);if(!rs||!rs.vault)throw new Error('No vault in '+repo+' yet. Set up sync on your other device first.');
+    store=rs;setCfg({repo});pendingTok=tk;$('tok1').value='';save(true);$('ghFirstBox').hidden=true;
     $('lkErr').textContent='';toast('Vault downloaded. Unlock it with your master password.');
   }catch(e){$('lkErr').textContent=e.auth?'GitHub did not accept that token.':(e.message||'Could not reach GitHub.')}
   finally{$('tok1Go').disabled=false}
@@ -417,7 +443,8 @@ $('cpGo').onclick=async()=>{
   const err=$('cpErr');err.textContent='';
   if(!vk){err.textContent='Unlock your vault first.';return}
   const o=$('cpOld').value,n=$('cpNew').value,n2=$('cpNew2').value;
-  if(!o||!n){err.textContent='Fill in all three boxes.';return}
+  if(!o||!n){err.textContent='Fill in all the boxes.';return}
+  if(totpOn()&&!$('cpCode').value.trim()){err.textContent='Enter the code from your authenticator app.';return}
   if(n.length<12||strength(n)<45){err.textContent='The new password is too weak. Use at least 12 characters, ideally 4+ random words.';return}
   if(n!==n2){err.textContent="The new passwords don't match.";return}
   if(n===o){err.textContent='The new password is the same as the old one.';return}
@@ -425,6 +452,7 @@ $('cpGo').onclick=async()=>{
   try{
     const ok=await deriveVault(o,meta.salt,meta.iter);
     try{const c=td.decode(await decB(ok,meta.check));if(c!==CHECK&&c!==CHECK2)throw 0}catch(x){throw new Error('Current master password is wrong.')}
+    if(totpOn()&&!(await verifySecond(vk,$('cpCode').value.trim())))throw new Error('Wrong authenticator code. Nothing was changed.');
     if(token)await sync();
     const salt=b64(rnd(16)),nk=await deriveVault(n,salt,ITER),now=Date.now(),next={};
     for(const [id,d] of Object.entries(store)){
@@ -435,7 +463,7 @@ $('cpGo').onclick=async()=>{
     next.vault={salt,iter:ITER,check:await encB(nk,te.encode(CHECK2)),created:meta.created,t:now,prev:meta.salt};
     store=next;vk=nk;strict=true;dec.clear();
     if(token)await saveToken(token);
-    save();['cpOld','cpNew','cpNew2'].forEach(i=>$(i).value='');$('cTxt').textContent='';$('cBar').style.width='0';
+    save();['cpOld','cpNew','cpNew2','cpCode'].forEach(i=>$(i).value='');$('cTxt').textContent='';$('cBar').style.width='0';
     toast('Master password changed');
   }catch(e){err.textContent=e.message||'Could not change it. Nothing was changed.'}
   finally{$('cpGo').disabled=false;$('cpGo').textContent='Change master password'}
@@ -502,6 +530,7 @@ $('codeForm').onsubmit=async e=>{
 function newRecCodes(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return Array.from({length:8},()=>{const b=rnd(10);let s='';for(const x of b)s+=A[x%32];return s.slice(0,5)+'-'+s.slice(5)})}
 let recShown=null;
 async function tfaUI(){
+  $('cpCodeWrap').hidden=!totpOn();$('secCard').hidden=!vk;
   ['tfaOff','tfaSetup','tfaRec','tfaOn'].forEach(i=>$(i).hidden=true);
   const st=$('tfaStat');
   if(!vk){st.className='stat';$('tfaTxt').textContent=totpOn()?'Two-step login is on. Unlock to manage it.':'Unlock your vault to manage two-step login.';return}

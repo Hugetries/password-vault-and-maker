@@ -1,4 +1,7 @@
 import http.server,threading,functools,shutil,os,pyotp,time,glob,subprocess,tempfile,io,tarfile
+import sys,os;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from ghmock import api,remote,put_remote,S,TOK
+CHROME=os.environ.get('CHROME') or None
 # Serves the previous release (b3d39ed, before record binding) from a temp folder, creates a vault with it,
 # then swaps in the current files and checks the vault upgrades cleanly.
 REPO=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')
@@ -11,7 +14,7 @@ h=functools.partial(http.server.SimpleHTTPRequestHandler,directory=SITE)
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),h);threading.Thread(target=srv.serve_forever,daemon=True).start()
 R=[];ok=lambda n,c,x='':R.append(('PASS' if c else 'FAIL',n,str(x)[:120]))
 with sync_playwright() as p:
-  b=p.chromium.launch(args=['--no-sandbox']);c=b.new_context(service_workers='block',permissions=['clipboard-read','clipboard-write'])
+  b=p.chromium.launch(executable_path=CHROME,args=['--no-sandbox']);c=b.new_context(service_workers='block',permissions=['clipboard-read','clipboard-write'])
   URL=f'http://127.0.0.1:{srv.server_address[1]}/';A=c.new_page();W=A.wait_for_timeout;errs=[];A.on('pageerror',lambda e:errs.append(str(e)));A.goto(URL);W(500)
   A.fill('#mp','mango river laptop');A.fill('#mp2','mango river laptop');A.click('#lkGo');W(2500)
   A.click('#addBtn');A.fill('#fSite','bank');A.fill('#fPw','Old#Secret1');A.click('#fSave');W(400)
@@ -33,7 +36,7 @@ with sync_playwright() as p:
   ok('Old recovery code works after upgrade',A.is_visible('#vault'))
   ok('Entries intact after upgrade','bank' in A.inner_text('#list') and 'temp' not in A.inner_text('#list'))
   A.click('#list button[aria-label="Copy password"]');W(300);ok('Password intact',A.evaluate('navigator.clipboard.readText()')=='Old#Secret1')
-  A.click('#t-make');A.fill('#plain','gmail andrew');W(1500);ok('Make-password key intact',A.inner_text('#outPw')==made)
+  A.click('#t-vault');A.click('#addBtn');W(300);A.fill('#plain','gmail andrew');W(1500);ok('Make-password key intact',A.inner_text('#outPw')==made);A.click('#fCancel')
   new_store=A.evaluate("localStorage.getItem('pwvault-store-v1')");import json;ns=json.loads(new_store)
   ok('Upgraded to strict format',ns!=json.loads(old_store) and all('m' in d for k,d in ns.items() if k!='vault'))
   A.click('#lockBtn');A.fill('#mp','mango river laptop');A.click('#lkGo');W(2500);A.click('#useRec');A.fill('#code',rec[1]);A.click('#codeGo');W(2500)

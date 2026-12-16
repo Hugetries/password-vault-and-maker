@@ -1,4 +1,7 @@
 import sys,json,itertools,http.server,threading,functools
+import sys,os;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from ghmock import api,remote,put_remote,S,TOK
+CHROME=os.environ.get('CHROME') or None
 from playwright.sync_api import sync_playwright
 http.server.SimpleHTTPRequestHandler.log_message=lambda *a:None
 import os;ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')
@@ -6,22 +9,9 @@ h=functools.partial(http.server.SimpleHTTPRequestHandler,directory=ROOT)
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),h);threading.Thread(target=srv.serve_forever,daemon=True).start()
 URL=f'http://127.0.0.1:{srv.server_address[1]}/'
 R=[];ok=lambda n,c,x='':R.append(('SAFE' if c else 'VULN',n,str(x)[:150]))
-TOK='ghp_good';GISTS={};ids=itertools.count(1)
-def api(route):
-  req=route.request;u=req.url.replace('https://api.github.com','');hdr={'Access-Control-Allow-Origin':'*','Content-Type':'application/json'}
-  if req.method=='OPTIONS':return route.fulfill(status=204,headers={**hdr,'Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'})
-  if req.headers.get('authorization')!='Bearer '+TOK:return route.fulfill(status=401,headers=hdr,body='{}')
-  if u=='/user':return route.fulfill(headers=hdr,body='{"login":"Hugetries"}')
-  if u.startswith('/gists?'):return route.fulfill(headers=hdr,body=json.dumps([{'id':k,'files':{n:{} for n in g['files']}} for k,g in GISTS.items()]))
-  if u=='/gists':
-    b=json.loads(req.post_data);k=str(next(ids));GISTS[k]={'id':k,'files':{n:{'content':f['content'],'truncated':False} for n,f in b['files'].items()}}
-    return route.fulfill(status=201,headers=hdr,body=json.dumps(GISTS[k]))
-  k=u.split('/')[2]
-  if req.method=='PATCH':
-    for n,f in json.loads(req.post_data)['files'].items():GISTS[k]['files'][n]={'content':f['content'],'truncated':False}
-  return route.fulfill(headers=hdr,body=json.dumps(GISTS[k]))
+
 with sync_playwright() as p:
-  b=p.chromium.launch(args=['--no-sandbox'])
+  b=p.chromium.launch(executable_path=CHROME,args=['--no-sandbox'])
   c=b.new_context(service_workers='block',permissions=['clipboard-read','clipboard-write']);c.route('https://api.github.com/**',api)
   alerts=[];pg=c.new_page();pg.on('dialog',lambda d:(alerts.append(d.message),d.dismiss()));W=pg.wait_for_timeout
   pg.goto(URL);W(500)
@@ -53,15 +43,15 @@ with sync_playwright() as p:
   open('/tmp/big.json','w').write('{"app":"password-vault","store":{"vault":{"salt":"x"},"pad":"'+'A'*30_000_000+'"}}')
   pg.set_input_files('#impFile','/tmp/big.json');W(1500)
   ok('Import: oversized file refused',('too large' in pg.inner_text('#bkMsg').lower()),pg.inner_text('#bkMsg'))
-  # fake master-password rotation pushed through gist by token thief
+  # fake master-password rotation pushed through the repository by token thief
   pg.evaluate("localStorage.removeItem('pwvault-store-v1');localStorage.removeItem('pwvault-sync-v1')");pg.reload();W(500)
   pg.fill('#mp','mango river laptop');pg.fill('#mp2','mango river laptop');pg.click('#lkGo');W(2500)
   pg.click('#addBtn');pg.fill('#fSite','bank');pg.fill('#fPw','RealSecret1!');pg.click('#fSave');W(400)
   pg.click('#t-sync');pg.fill('#tok',TOK);pg.click('#ghConnect');W(2000)
   real=json.loads(pg.evaluate("localStorage.getItem('pwvault-store-v1')"))
-  g=list(GISTS.values())[-1];gs=json.loads(g['files']['password-vault.json']['content'])
+  gs={'store':remote()}
   gs['store']={'vault':{'salt':'QUJDREVGR0hJSktMTU5PUA','iter':600000,'check':'AAAA','created':1,'t':9e15,'prev':real['vault']['salt']}}
-  g['files']['password-vault.json']['content']=json.dumps(gs)
+  put_remote(gs['store'])
   pg.click('#syncNow');W(2000)
   now=json.loads(pg.evaluate("localStorage.getItem('pwvault-store-v1')"))
   ok('Fake "password changed" from GitHub cannot replace local vault',now.get('vault',{}).get('salt')==real['vault']['salt'] and any(k.startswith('e-') for k in now),'local vault replaced by attacker data' if now.get('vault',{}).get('salt')!=real['vault']['salt'] else 'kept')

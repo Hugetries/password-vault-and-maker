@@ -122,3 +122,27 @@ Added later the same day: a TOTP second step (RFC 6238, SHA-1, 6 digits, 30 seco
 - **Deleting the gist:** a token holder can still delete the whole gist or stop sync. Devices keep their own copy, and backups remain the safety net.
 - **Clock differences:** timestamps more than 5 minutes in the future are rejected, so a device whose clock is far ahead may have its changes ignored. Phones set the time automatically.
 - **Android clipboard history:** Gboard's clipboard history may keep copied passwords. The app can't control that, so turn the history off in Gboard settings if it matters to you.
+
+## Round 3 – storage and account changes
+
+**Date:** 16 December 2026, after commit 90e414d.  **Focus:** who can get hold of the encrypted copy, and how hard it is to take over the vault from an unlocked device.
+
+| ID | Finding | Severity | Status |
+|---|---|---|---|
+| V-13 | The synced copy lived in a *secret gist*, which anyone with its link can download without logging in. That gave an attacker the "encrypted copy" half of an offline password-guessing attack. | Medium | Fixed |
+| V-14 | **Change master password** needed only the current master password, even with two-step login on. Someone who saw the master password and picked up an unlocked device could lock the owner out. | Medium | Fixed |
+
+**Fixes:**
+- **V-13:** sync now uses one file in a **private repository**. It is read and written through the GitHub Contents API with a fine-grained token limited to that repository (Contents: read and write). The app checks the repository is private on every sync. It refuses to connect to a public one and pauses uploads if the repository is made public later. Concurrent writes from two devices are detected (HTTP 409), merged and retried. Users of the old gist sync see a notice linking to the old gist so they can delete it.
+- **V-14:** the master-password card is only shown inside an unlocked vault. When two-step login is on, the change also needs a valid authenticator code or recovery code, and nothing is changed if the code is wrong.
+
+**Also changed:** Make password moved into the Add/Edit panel, so every made password is stored with its site and username. The plain text and length are kept inside the encrypted entry, and the entry is tagged *Made from key*.
+
+**Re-test:** 138 checks pass in total:
+- 47 functional;
+- 23 two-step;
+- 13 round-1 attacks;
+- 6 round-2 attacks;
+- 9 upgrade;
+- 21 private-repository and master-password checks;
+- 19 make-password checks.

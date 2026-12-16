@@ -1,4 +1,7 @@
 import json,itertools,http.server,threading,functools,base64,re,pyotp,cv2,numpy as np
+import sys,os;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from ghmock import api,remote,put_remote,S,TOK
+CHROME=os.environ.get('CHROME') or None
 from playwright.sync_api import sync_playwright
 import time as _t
 _used={}
@@ -14,22 +17,9 @@ h=functools.partial(http.server.SimpleHTTPRequestHandler,directory=__import__('o
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),h);threading.Thread(target=srv.serve_forever,daemon=True).start()
 URL=f'http://127.0.0.1:{srv.server_address[1]}/'
 R=[];ok=lambda n,c,x='':R.append(('PASS' if c else 'FAIL',n,str(x)[:140]))
-TOK='ghp_good';GISTS={};ids=itertools.count(1)
-def api(route):
-  req=route.request;u=req.url.replace('https://api.github.com','');hdr={'Access-Control-Allow-Origin':'*','Content-Type':'application/json'}
-  if req.method=='OPTIONS':return route.fulfill(status=204,headers={**hdr,'Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'})
-  if req.headers.get('authorization')!='Bearer '+TOK:return route.fulfill(status=401,headers=hdr,body='{}')
-  if u=='/user':return route.fulfill(headers=hdr,body='{"login":"Hugetries"}')
-  if u.startswith('/gists?'):return route.fulfill(headers=hdr,body=json.dumps([{'id':k,'files':{n:{} for n in g['files']}} for k,g in GISTS.items()]))
-  if u=='/gists':
-    b=json.loads(req.post_data);k=str(next(ids));GISTS[k]={'id':k,'files':{n:{'content':f['content'],'truncated':False} for n,f in b['files'].items()}}
-    return route.fulfill(status=201,headers=hdr,body=json.dumps(GISTS[k]))
-  k=u.split('/')[2]
-  if req.method=='PATCH':
-    for n,f in json.loads(req.post_data)['files'].items():GISTS[k]['files'][n]={'content':f['content'],'truncated':False}
-  return route.fulfill(headers=hdr,body=json.dumps(GISTS[k]))
+
 with sync_playwright() as p:
-  b=p.chromium.launch(args=['--no-sandbox']);errs=[]
+  b=p.chromium.launch(executable_path=CHROME,args=['--no-sandbox']);errs=[]
   def dev(vp=None,scheme='light'):
     c=b.new_context(service_workers='block',permissions=['clipboard-read','clipboard-write'],viewport=vp or {'width':1100,'height':900},color_scheme=scheme);c.route('https://api.github.com/**',api)
     pg=c.new_page();pg.on('pageerror',lambda e:errs.append(str(e)));pg.on('console',lambda m:errs.append(m.text) if m.type=='error' and 'Failed to load resource' not in m.text else None);pg.goto(URL);pg.wait_for_timeout(500);return pg
@@ -67,7 +57,7 @@ with sync_playwright() as p:
   A.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false})")
   ok('Leaving during code step goes back to password',A.is_visible('#lkForm') and not A.is_visible('#codeForm'))
   # code step cannot be skipped by tab switching
-  A.fill('#mp','mango river laptop');A.click('#lkGo');W(2500);A.click('#t-make');W(200)
+  A.fill('#mp','mango river laptop');A.click('#lkGo');W(2500);A.click('#t-sync');W(200)
   ok('Make password has no key while code pending',A.input_value('#mkKey')=='')
   A.click('#t-vault');A.fill('#code',fresh(totp));A.click('#codeGo');W(1500)
   # sync to B, B must also ask for code
@@ -76,13 +66,13 @@ with sync_playwright() as p:
   B.fill('#mp','mango river laptop');B.click('#lkGo');W(2500);ok('Synced device also asks for code',B.is_visible('#codeForm'))
   B.screenshot(path='t_code_mobile.png')
   B.fill('#code',fresh(totp));B.click('#codeGo');W(2500);ok('Synced device unlocks with code',B.is_visible('#vault'))
-  # attacker removes 2FA via gist without proof
-  g=list(GISTS.values())[-1];gs=json.loads(g['files']['password-vault.json']['content'])
-  gs['store']['totp']={'del':True,'t':int(__import__('time').time()*1000)+1000};g['files']['password-vault.json']['content']=json.dumps(gs)
+  # attacker removes 2FA via the repository without proof
+  gs={'store':remote()}
+  gs['store']['totp']={'del':True,'t':int(__import__('time').time()*1000)+1000};put_remote(gs['store'])
   A.click('#syncNow');W(2000);A.click('#t-vault');A.click('#t-sync');W(500)
   ok('Forged "2FA off" from GitHub ignored',A.inner_text('#tfaTxt').startswith('On'),A.inner_text('#tfaTxt'))
   # attacker replaces with own secret (garbage ciphertext)
-  gs['store']['totp']={'m':'QUJD'*20,'t':int(__import__('time').time()*1000)+2000};g['files']['password-vault.json']['content']=json.dumps(gs)
+  gs['store']['totp']={'m':'QUJD'*20,'t':int(__import__('time').time()*1000)+2000};put_remote(gs['store'])
   A.click('#syncNow');W(2000);A.click('#t-vault');A.click('#t-sync');W(500)
   ok('Forged 2FA secret from GitHub ignored',A.inner_text('#tfaTxt').startswith('On'),A.inner_text('#tfaTxt'))
   # new recovery codes
