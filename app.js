@@ -38,6 +38,8 @@ async function verifyDoc(id,d,key=vk){
     const pt=await decDoc(id,d,key);
     if(id==='totp'){const j=JSON.parse(td.decode(pt));return typeof j.s==='string'&&Array.isArray(j.rec)}
     if(id.startsWith('e-')){const j=JSON.parse(td.decode(pt));return typeof j.site==='string'&&typeof j.k==='string'}
+    if(id.startsWith('d-')){const j=JSON.parse(td.decode(pt));return typeof j.name==='string'&&typeof j.last==='number'}
+    if(id.startsWith('x-'))return td.decode(pt)==='kicked';
     return true;
   }catch(e){return false}
 }
@@ -99,7 +101,7 @@ function tab(t,fromBack){
 $('t-vault').onclick=()=>tab('vault');$('t-sync').onclick=()=>tab('sync');
 
 // ---------- validation of anything loaded from storage, backups or GitHub ----------
-const MAXB=5*1024*1024,B64=/^[A-Za-z0-9_-]+$/,IDRE=/^(vault|mkkey|totp|e-[A-Za-z0-9_-]{1,40})$/;
+const MAXB=5*1024*1024,B64=/^[A-Za-z0-9_-]+$/,IDRE=/^(vault|mkkey|totp|[edx]-[A-Za-z0-9_-]{1,40})$/;
 const s64=(v,max)=>typeof v==='string'&&v.length>0&&v.length<=max&&B64.test(v);
 const num=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
 function cleanT(t){const lim=Date.now()+300000;return num(t)?Math.min(t,lim):0}
@@ -120,6 +122,7 @@ function sanitize(src){
     if(d.del===true){const o={del:true,t:cleanT(d.t)};if(s64(d.m,400))o.m=d.m;out[id]=o;continue}
     if(id==='totp'){if(s64(d.m,4000))out[id]={m:d.m,t:cleanT(d.t)};continue}
     if(id==='mkkey'){if(s64(d.m,400))out[id]={m:d.m,t:cleanT(d.t)};continue}
+    if(/^[dx]-/.test(id)){if(s64(d.m,20000))out[id]={m:d.m,t:cleanT(d.t)};continue}
     if(s64(d.p,8000)&&s64(d.m,20000))out[id]={p:d.p,m:d.m,t:cleanT(d.t)};
   }
   return Object.assign({},out);
@@ -134,7 +137,7 @@ function setDoc(id,d){store[id]=d;save()}
 async function delDoc(id){store[id]=await delRecord(id);save()}
 function refresh(){
   meta=store.vault||null;
-  docs=Object.entries(store).filter(([id,d])=>id!=='vault'&&id!=='mkkey'&&id!=='totp'&&!d.del).map(([id,data])=>({id,data}));
+  docs=Object.entries(store).filter(([id,d])=>id.startsWith('e-')&&!d.del).map(([id,data])=>({id,data}));
   keyDoc=store.mkkey&&!store.mkkey.del?store.mkkey:null;
   if(vk){decryptAll().then(()=>{loadKey();render()})}else showLock();
 }
@@ -166,7 +169,7 @@ function lock(){
   $('outPw').textContent='—';$('list').replaceChildren();keyNote();tab('vault');showLock();
 }
 $('lockBtn').onclick=lock;
-async function finishUnlock(){localStorage.removeItem(FAIL);if(!strict)await migrate();await decryptAll();loadKey();showVault();bump();await loadToken()}
+async function finishUnlock(){localStorage.removeItem(FAIL);if(!strict)await migrate();if(await kickedHere()){goKicked();return}await noteSignIn();await decryptAll();loadKey();showVault();bump();await loadToken()}
 function bump(){if(!vk)return;clearTimeout(lockT);lockT=setTimeout(lock,LOCK_MS)}
 ['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump,{passive:true}));
 const leave=()=>{cancelKit();if(vk)lock();else{['acct','akey','mp','mp2','code'].forEach(i=>$(i).value='');$('lkErr').textContent=''}};
@@ -205,10 +208,10 @@ $('lkForm').onsubmit=async e=>{
         if(k)adopt=pendingRemote;
         else{k=await tryKey(st.vault);if(k){pendingRemote=null;paused=true;setTimeout(()=>{setSync('bad','Sync paused');toast('Sync is paused: the synced copy did not match this password.')},400)}}
       }else k=await tryKey(st.vault);
-      if(!k)throw fail();
+      if(!k){if(!legacy)noteFail(slot);throw fail()}
       useAcct(slot,user);store=adopt||st;meta=store.vault;
       let rec=null;
-      if(totpOn()){rec=await verifySecond(k,code);if(!rec){store={};meta=null;noAcct();throw fail()}}
+      if(totpOn()){rec=await verifySecond(k,code);if(!rec){store={};meta=null;noAcct();noteFail(slot);throw fail()}}
       if(adopt){localStorage.setItem(PREV,JSON.stringify(st));pendingRemote=null;pendingSlot=null;paused=false}
       if(legacy){   // first sign-in after the accounts update: move the old single vault into this account
         localStorage.setItem(STORE,JSON.stringify(store));
@@ -449,11 +452,12 @@ async function sync(){
       }
       if(rejected)setTimeout(()=>toast(`Ignored ${rejected} record${rejected>1?'s':''} from GitHub that failed the integrity check`),600);
       if(JSON.stringify(merged)!==JSON.stringify(store)){store=merged;save(true)}
+      if(await kickedHere()){goKicked();return}
       if(rs&&JSON.stringify(merged)===JSON.stringify(rs))break;
       try{await writeRemote(repo,token,merged,sha);break}
       catch(e){if(!e.conflict||attempt>=2)throw e}
     }
-    lastOk=Date.now();setSync('ok','Synced');
+    lastOk=Date.now();setSync('ok','Synced');if(!$('v-sync').hidden)devicesUI();
   }catch(e){
     if(e.pub){paused=true}
     setSync('bad',e.auth?'Token expired':e.pub?'Repository is public':e.perm?'No access to repository':(navigator.onLine===false||e instanceof TypeError)?'Offline':'Sync problem');
@@ -504,6 +508,60 @@ $('tok1Go').onclick=async()=>{
 };
 
 // ---------- change master password ----------
+// ---------- devices & sign-ins (travel through sync, encrypted like everything else) ----------
+function devId(){const k=akey(acctSlot,'dev');let v=localStorage.getItem(k);if(!v){v=b64(rnd(12));localStorage.setItem(k,v)}return v}
+function devName(){
+  const u=navigator.userAgent;
+  const os=/Android/.test(u)?'Android':/iPhone|iPad/.test(u)?'iPhone/iPad':/Windows/.test(u)?'Windows':/Mac OS/.test(u)?'Mac':/CrOS/.test(u)?'Chromebook':/Linux/.test(u)?'Linux':'Unknown device';
+  const br=/Edg\//.test(u)?'Edge':/OPR\//.test(u)?'Opera':/SamsungBrowser/.test(u)?'Samsung Internet':/Firefox\//.test(u)?'Firefox':/Chrome\//.test(u)?'Chrome':/Safari\//.test(u)?'Safari':'Browser';
+  let app='';try{if(matchMedia('(display-mode: standalone)').matches)app=' (installed app)'}catch(e){}
+  return `${br} on ${os}${app}`;
+}
+const region=()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'Unknown'}catch(e){return 'Unknown'}};
+async function readDev(id){try{return JSON.parse(td.decode(await decDoc(id,store[id])))}catch(e){return null}}
+async function noteSignIn(){
+  const id='d-'+devId(),prev=(store[id]&&!store[id].del&&await readDev(id))||{};
+  const fk=akey(acctSlot,'fails'),fails=readJ(fk,[]).slice(-20);localStorage.removeItem(fk);
+  const now=Date.now(),rec={name:devName(),tz:region(),first:prev.first||now,last:now,count:(prev.count||0)+1,hist:[now,...(prev.hist||[])].slice(0,10),fails};
+  setDoc(id,{m:await encDoc(id,now,te.encode(JSON.stringify(rec))),t:now});
+}
+function noteFail(slot){const k=akey(slot,'fails');const a=readJ(k,[]);a.push(Date.now());localStorage.setItem(k,JSON.stringify(a.slice(-50)))}
+async function kickedHere(){const id='x-'+devId(),d=store[id];if(!d||d.del)return false;try{return td.decode(await decDoc(id,d))==='kicked'}catch(e){return false}}
+function goKicked(){
+  const name=acctName;[STORE,SYNC,PREV,LAST,akey(acctSlot,'dev'),akey(acctSlot,'fails')].forEach(k=>localStorage.removeItem(k));
+  store={};lock();$('lkErr').textContent=`This device was signed out of "${name}" from another device.`;
+}
+const fmt=t=>new Date(t).toLocaleString([], {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+let kickArm=null;
+async function devicesUI(){
+  if(!vk)return;
+  const list=$('devList'),me='d-'+devId();
+  $('devNote').hidden=syncOn();
+  const rows=[];
+  for(const id of Object.keys(store))if(id.startsWith('d-')&&!store[id].del){const r=await readDev(id);if(r)rows.push({id,...r})}
+  rows.sort((a,b)=>(b.id===me)-(a.id===me)||b.last-a.last);
+  list.replaceChildren();
+  for(const r of rows){
+    const it=el('div','dev');const head=el('div','devh');
+    const nm=el('b','',r.name);if(r.id===me)nm.append(el('span','tag','This device'));head.append(nm);it.append(head);
+    it.append(el('div','devm',`Last sign-in ${fmt(r.last)} · ${r.tz}`));
+    it.append(el('div','devm',`${r.count} sign-in${r.count===1?'':'s'} since ${fmt(r.first)}`));
+    if(r.fails&&r.fails.length)it.append(el('div','devw',`${r.fails.length} failed sign-in attempt${r.fails.length===1?'':'s'} on this device before its last sign-in (latest ${fmt(r.fails[r.fails.length-1])})`));
+    if(r.id!==me){
+      const dev=r.id.slice(2),b=el('button','btn sm bad'+(kickArm===dev?' cf':''),kickArm===dev?'Tap again to kick out':'Kick out');b.type='button';
+      b.onclick=async()=>{
+        if(kickArm!==dev){kickArm=dev;devicesUI();setTimeout(()=>{if(kickArm===dev){kickArm=null;devicesUI()}},4000);return}
+        kickArm=null;const t=Date.now(),xid='x-'+dev;
+        setDoc(xid,{m:await encDoc(xid,t,te.encode('kicked')),t});await delDoc('d-'+dev);
+        toast('Kicked out. That device is signed out the next time it syncs.');$('devTip').hidden=false;devicesUI();
+      };
+      it.append(b);
+    }
+    list.append(it);
+  }
+  if(!rows.length)list.append(el('div','devm','No sign-ins recorded yet.'));
+}
+
 // ---------- account key kit (create account / change plain text and key) ----------
 let pending=null;
 function showKit(key){$('kitKey').textContent=key;$('kitSaved').checked=false;$('kitErr').textContent='';$('kitOv').hidden=false}
@@ -562,7 +620,7 @@ $('cpGo').onclick=async()=>{
 // ---------- wipe this device ----------
 $('wipeGo').onclick=()=>{
   if($('wipeTxt').value.trim()!=='DELETE'){toast('Type DELETE to confirm');return}
-  const name=acctName;[STORE,SYNC,PREV,LAST].forEach(k=>localStorage.removeItem(k));store={};lock();tab('vault');toast(`Account "${name}" was removed from this device`);
+  const name=acctName;[STORE,SYNC,PREV,LAST,akey(acctSlot,'dev'),akey(acctSlot,'fails')].forEach(k=>localStorage.removeItem(k));store={};lock();tab('vault');toast(`Account "${name}" was removed from this device`);
 };
 
 // ---------- two-step login (TOTP, RFC 6238) ----------
@@ -602,6 +660,7 @@ $('moreOpts').onclick=()=>{$('setupAlt').hidden=!$('setupAlt').hidden};
 function newRecCodes(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return Array.from({length:8},()=>{const b=rnd(10);let s='';for(const x of b)s+=A[x%32];return s.slice(0,5)+'-'+s.slice(5)})}
 let recShown=null;
 async function tfaUI(){
+  devicesUI();
   if(vk&&meta){$('cpOldNote').hidden=meta.kdf===3;$('cpKeyWrap').hidden=meta.kdf!==3}
   $('cpCodeWrap').hidden=!totpOn();$('secCard').hidden=!vk;
   ['tfaOff','tfaSetup','tfaRec','tfaOn'].forEach(i=>$(i).hidden=true);

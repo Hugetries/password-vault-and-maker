@@ -192,6 +192,8 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
 .stat i{width:10px;height:10px;border-radius:50%;background:#7b8691;flex:none}
 .stat.ok i{background:var(--good)}.stat.bad i{background:var(--bad)}.stat.busy i{background:var(--y)}
 .row2{display:flex;gap:8px;flex-wrap:wrap}
+.dev{display:grid;gap:4px;background:var(--soft);border-radius:12px;padding:12px 14px}.dev .btn{justify-self:start;margin-top:6px}
+.devm{font-size:13px;color:var(--mut)}.devw{font-size:13px;font-weight:700;color:var(--bad)}
 </style>
 <main class="wrap" id="v-sync" hidden>
   <div class="sy">
@@ -224,6 +226,13 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
         <label class="btn"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Import backup<input id="impFile" type="file" accept=".json,application/json" hidden></label>
       </div>
       <p class="err" id="bkMsg" style="color:var(--ink)"></p>
+    </section>
+    <section class="card syc" id="devCard">
+      <h2>Devices &amp; sign-ins</h2>
+      <p>Devices that signed in to this account, when, and their time zone. Kicking a device out signs it out and removes this account from it the next time it syncs.</p>
+      <p class="err" id="devNote" style="color:var(--ink)" hidden>Turn on GitHub sync to see your other devices here.</p>
+      <div id="devList" style="display:grid;gap:10px"></div>
+      <p class="err" id="devTip" style="color:var(--ink)" hidden>To be completely safe, also change your plain text and key below. A device that never connects again keeps its old copy, and it still needs the old plain text and key to open it.</p>
     </section>
     <section class="card syc" id="keyCard">
       <h2>Make-password key</h2>

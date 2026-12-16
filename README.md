@@ -14,6 +14,7 @@ An encrypted password manager that runs in your browser and installs like an app
 | **Two-step login** | Optional. After the master password, enter a 6-digit code from Google Authenticator or another authenticator app. Comes with 8 one-time recovery codes. |
 | **GitHub sync** | Keeps your phone and laptop the same through a **private repository** on your GitHub account. Only encrypted data is uploaded. |
 | **Backup file** | Export an encrypted file and import it on any device. It only opens with your master password. |
+| **Devices & sign-ins** | See which devices signed in to your account, when, their time zone and any failed sign-in attempts. Kick a device out and it's signed out the next time it syncs. Needs GitHub sync. |
 | **Works offline** | Installable Progressive Web App with a service worker. |
 
 ## Getting started
@@ -59,6 +60,7 @@ Unlock → **Sync & security** tab → **Turn on two-step login**. Then scan the
 | Changing plain text and key | Only inside the unlocked vault. Needs the current plain text, the current key and your authenticator code; you get a new key. |
 | Wrong guesses | After 3 wrong master passwords or codes, you wait 5 s, then longer each time, up to 5 minutes. |
 | Less exposure | Locks **as soon as you leave the app** and after 5 minutes without use. Shown passwords hide after 20 s and the clipboard clears 30 s after a copy. |
+| Kicking out devices | A kick is a record encrypted with your vault key, so nobody without your key can forge one. The kicked device removes the account from itself on its next sync. Also change your plain text and key if the device may be in the wrong hands. |
 | Your devices | Master and entry passwords are never offered to the browser's password saver. **Remove this account from this device** deletes one account and leaves the others. |
 
 Two rounds of VAPT found 10 weaknesses, and all are fixed. The details are in [SECURITY-REPORT.md](SECURITY-REPORT.md).
@@ -70,12 +72,13 @@ Two rounds of VAPT found 10 weaknesses, and all are fixed. The details are in [S
 
 ## Tests
 
-204 automated checks in [`tests/`](tests/), run with Playwright against a mocked GitHub API:
+221 automated checks in [`tests/`](tests/), run with Playwright against a mocked GitHub API:
 
 | Suite | Checks | What it covers |
 |---|---|---|
 | `qa.py` | 48 | Everyday use on two devices: vault, make password, sync, backup, lock, master password change, wipe |
 | `account_key.py` | 30 | Plain text + account key: key screen, key never stored, key file, wrong/missing key, change plain text and key, synced device needs the key |
+| `devices.py` | 17 | Devices & sign-ins list, failed-attempt warnings, kick out, forged kick ignored, details encrypted |
 | `accounts.py` | 22 | Accounts: separate vaults, no username leaks, same error and timing for unknown usernames, username bound into the key, per-account sync, removing one account |
 | `make_in_vault.py` | 27 | Make password inside Add/Edit, site + username, Made-from-key tag, settings only inside the unlocked vault, phone Back button, phone layout |
 | `repo_sync.py` | 21 | Private repository sync: public repos refused, conflicts, new device, old-gist notice, protected master password change |

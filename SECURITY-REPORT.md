@@ -200,3 +200,22 @@ Sign-in now needs **username + plain text + account key**. The account key is 16
 **Trade-off:** a lost key cannot be recovered. Accounts created before this change keep working with a password only until the user switches.
 
 **Re-test:** 204 checks pass.
+
+## Round 7 – devices & sign-ins
+
+Each device writes one encrypted record per account when it signs in. It holds the browser and OS name, the time zone, first and last sign-in, the last 10 sign-in times, and failed sign-in attempts made on that device since its previous sign-in. Records travel through sync. A kick-out is an encrypted, id- and time-bound `x-<device>` record. A device that finds a valid kick record for itself removes the account (vault, sync settings, device id) and locks.
+
+| Check | Result |
+|---|---|
+| Device names and time zones are not readable in the GitHub copy | Pass |
+| Failed attempts on a device are reported after its next successful sign-in | Pass |
+| A kicked device is signed out and the account is removed from it on its next sync; it can no longer sign in | Pass |
+| A forged kick record (not encrypted with the vault key) is ignored | Pass |
+| The current device can't kick itself; a kick needs two taps | Pass |
+| **Remove this account from this device** also removes the device id (bug found and fixed in this round) | Pass |
+
+**Limits:**
+- **Location** is the device's time zone only. City or GPS location would need a third-party service or location permission.
+- **Kicking needs the device to sync again.** A device that never comes online keeps its old copy, which still needs the plain text and key to open. Changing the plain text and key makes that copy useless with the new credentials.
+
+**Re-test:** 221 checks pass.
