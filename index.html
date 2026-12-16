@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Password vault</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ffd84a">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mut:light-dark(#5a6573,#9aa5b1);--line:light-dark(#dde2e8,#2a323b);--card:light-dark(#f4f6f8,#171d23);--y:#ffd84a;--yi:#101418;--bad:light-dark(#c0362c,#ff7a6e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0;font-weight:800}
+.wrap{max-width:880px;margin:0 auto;padding:0 16px}
+button,input,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font-weight:700}
+.box.a .btn:not(.dk),.lock .btn:not(.dk){background:#fff;color:#101418;border-color:rgba(16,20,24,.35)}
+.box.a .in button,.lock .in button{color:#3a4450}
+.box.a .in input,.lock .in input{color:#101418}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.dk{background:var(--yi);color:#fff;border-color:var(--yi)}
+.btn.sm{min-height:40px;padding:0 12px;font-size:14px}
+.btn.del{color:var(--bad)}
+.mono{font:500 14px/1.4 ui-monospace,Consolas,'Roboto Mono',monospace;overflow-wrap:anywhere}
+label.f{display:grid;gap:6px;font-weight:700;font-size:15px}
+label.f small{font-weight:500;color:var(--mut);font-size:13px}
+.in{display:flex;border:1.5px solid var(--line);border-radius:12px;background:var(--bg)}
+.in:focus-within{border-color:var(--ink)}
+.in input,.in textarea{flex:1;border:0;background:transparent;padding:12px 14px;font-size:16px;min-height:48px;border-radius:12px;resize:vertical}
+.in input:focus,.in textarea:focus{outline:none}
+.in button{border:0;background:transparent;padding:0 12px;cursor:pointer;font-weight:700;color:var(--mut);min-width:60px}
+.err{color:var(--bad);font-weight:700;font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:20px 0 8px}
+.hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hd h1{font-size:clamp(28px,6vw,40px);flex:1}
+.tabs{display:flex;gap:8px;margin:16px 0;flex-wrap:wrap}
+.tabs button{min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--line);background:transparent;cursor:pointer;font-weight:700}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+</style>
+<header class="wrap">
+  <div class="hd">
+    <h1>Password vault</h1>
+    <button class="btn" id="install" hidden>Install app</button>
+    <button class="btn pri" id="lockBtn" hidden>Lock</button>
+  </div>
+  <div class="tabs" role="tablist">
+    <button id="t-vault" role="tab" aria-selected="true">Vault</button>
+    <button id="t-tool" role="tab" aria-selected="false">Make password</button>
+  </div>
+</header>
+
+<style>
+.lock{background:var(--y);color:var(--yi);border-radius:20px;padding:24px;display:grid;gap:14px;max-width:520px}
+.lock h2{font-size:26px}
+.lock p{margin:0;font-size:15px}
+.lock .in{background:rgba(255,255,255,.75);border-color:rgba(16,20,24,.3)}
+.lock .err{color:#8f1d14}
+.lock ul{margin:0;padding-left:20px;font-size:14px}
+</style>
+<main class="wrap" id="v-vault">
+  <section class="lock" id="lockScr">
+    <h2 id="lkTitle">Loading your vault…</h2>
+    <p id="lkText">Connecting to your saved data.</p>
+    <form id="lkForm" hidden>
+      <div style="display:grid;gap:12px">
+        <label class="f">Master password<span class="in"><input id="mp" type="password" autocomplete="current-password"><button type="button" id="mpShow">Show</button></span></label>
+        <label class="f" id="mp2Wrap" hidden>Type it again<span class="in"><input id="mp2" type="password" autocomplete="new-password"></span></label>
+        <ul id="setupNotes" hidden>
+          <li>Use a long phrase of 4 or more random words.</li>
+          <li>There is no reset. If you forget it, nobody can open your saved passwords.</li>
+        </ul>
+        <div class="err" id="lkErr"></div>
+        <button class="btn dk" id="lkGo" type="submit">Unlock</button>
+        <label class="btn" id="restoreWrap" style="display:inline-flex;align-items:center;justify-content:center" hidden>Restore from backup file<input id="impFile2" type="file" accept=".json,application/json" hidden></label>
+      </div>
+    </form>
+  </section>
+
+<style>
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.bar .in{flex:1 1 220px}
+.form{background:var(--card);border:1.5px solid var(--line);border-radius:18px;padding:18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-bottom:16px}
+.form h2{grid-column:1/-1;font-size:20px}
+.form .full{grid-column:1/-1}
+.form .row{grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:600px){.form{grid-template-columns:minmax(0,1fr)}}
+.count{color:var(--mut);font-size:14px;margin:0 0 8px}
+.list{display:grid;gap:10px;padding-bottom:40px}
+.item{border:1.5px solid var(--line);border-radius:16px;padding:14px 16px;display:grid;gap:10px}
+.top{display:flex;gap:12px;align-items:center}
+.av{width:40px;height:40px;border-radius:11px;background:var(--y);color:var(--yi);display:grid;place-items:center;font-weight:800;font-size:18px;flex:none}
+.nm{flex:1}
+.nm b{display:block;font-size:17px;overflow-wrap:anywhere}
+.nm span{color:var(--mut);font-size:14px;overflow-wrap:anywhere}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.pwv{background:var(--card);border-radius:10px;padding:10px 12px}
+.det{display:grid;gap:8px;font-size:13px}
+.det b{font-size:13px}
+.det .mono{background:var(--card);border-radius:10px;padding:8px 10px;font-size:12px}
+.bk{border-top:1.5px solid var(--line);padding:18px 0 40px;display:grid;gap:10px}.bk h3{font-size:17px}.bk p{margin:0;color:var(--mut);font-size:14px}.bk .err{color:var(--ink)}
+.empty{color:var(--mut);padding:28px 0;text-align:center}
+</style>
+  <section id="vault" hidden>
+    <div class="bar">
+      <span class="in"><input id="q" placeholder="Search sites or usernames" autocomplete="off"></span>
+      <button class="btn pri" id="addBtn">Add password</button>
+    </div>
+    <form class="form" id="form" hidden>
+      <h2 id="fTitle">Add password</h2>
+      <label class="f">Site or app<span class="in"><input id="fSite" placeholder="gmail.com" autocomplete="off"></span></label>
+      <label class="f">Username or email<span class="in"><input id="fUser" autocomplete="off"></span></label>
+      <label class="f full">Password<span class="in"><input id="fPw" type="password" autocomplete="new-password" class="mono"><button type="button" id="fPwShow">Show</button><button type="button" id="fGen">Generate</button></span></label>
+      <label class="f full">Note (optional)<span class="in"><textarea id="fNote" rows="2"></textarea></span></label>
+      <div class="err full" id="fErr"></div>
+      <div class="row"><button class="btn pri" type="submit" id="fSave">Save</button><button class="btn" type="button" id="fCancel">Cancel</button></div>
+    </form>
+    <p class="count" id="count"></p>
+    <div class="list" id="list"></div>
+    <div class="bk">
+      <h3>Backup and move to another device</h3>
+      <p>Your vault lives only on this device. Export a backup file and import it on your phone or laptop. The file is encrypted and opens only with your master password.</p>
+      <div class="acts"><button class="btn sm" id="expBtn" type="button">Export backup</button><label class="btn sm" style="display:inline-flex;align-items:center">Import backup<input id="impFile" type="file" accept=".json,application/json" hidden></label></div>
+      <p class="err" id="bkMsg"></p>
+    </div>
+  </section>
+</main>
+
+<style>
+.tool .acts{display:flex;gap:8px;flex-wrap:wrap}
+.tool b{font-weight:800}
+.tool{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding-bottom:40px}
+@media(max-width:700px){.tool{grid-template-columns:minmax(0,1fr)}}
+.box{border-radius:18px;padding:18px;display:grid;gap:12px;align-content:start}
+.box.a{background:var(--y);color:var(--yi)}.box.a .in{background:rgba(255,255,255,.75);border-color:rgba(16,20,24,.3)}
+.box.b{background:var(--card);border:1.5px solid var(--line)}
+.box h2{font-size:20px}.box p{margin:0;font-size:14px;opacity:.85}
+.res{display:grid;gap:6px}.res b{font-size:14px}
+.code{display:flex;gap:8px}
+.code output{flex:1;padding:10px 12px;border-radius:10px;background:rgba(16,20,24,.08);min-height:44px;display:flex;align-items:center}
+.box.b .code output{background:var(--bg);border:1.5px solid var(--line)}
+</style>
+<main class="wrap" id="v-tool" hidden>
+  <div class="tool">
+    <div class="box a">
+      <h2>Make password</h2>
+      <p>Type an easy plain text you can remember and your key. You get a strong password, and the same plain text and key always give the same password.</p>
+      <label class="f">Plain text<span class="in"><input id="plain" type="password" autocomplete="off" placeholder="e.g. gmail andrew"><button type="button" id="plainShow">Show</button></span></label>
+      <label class="f">Key<span class="in"><input id="mkKey" type="password" autocomplete="off" placeholder="key1.…"><button type="button" id="mkKeyShow">Show</button></span></label>
+      <div class="acts"><button class="btn sm" id="newKey">Generate new key</button><button class="btn sm" data-copy-in="mkKey">Copy key</button></div>
+      <p id="keyNote" style="font-weight:700"></p>
+      <label class="f">Length: <span id="lenV">20</span><input id="len" type="range" min="12" max="40" value="20" style="accent-color:#101418;height:44px"></label>
+      <div class="res"><b>Your password</b><div class="code"><output id="outPw" class="mono">—</output><button class="btn sm" data-copy="outPw">Copy</button></div></div>
+      <div class="acts"><button class="btn dk sm" id="toVault">Save to vault</button></div>
+    </div>
+    <div class="box b">
+      <h2>How to use it</h2>
+      <p>1. Unlock your vault, then press <b>Generate new key</b> once. The key is saved, locked inside your vault, and filled in for you every time after that.</p>
+      <p>2. For each site, use a different plain text, like "gmail andrew" or "shopee 2026".</p>
+      <p>3. Whenever you log in, unlock the vault, type the plain text here and copy the result. Same plain text, same key, same password, on your phone or laptop.</p>
+      <p>This works one way only: the plain text and key make the password, but the password can't be turned back into the plain text or key. If you lose the key, you can't make the same password again.</p>
+    </div>
+  </div>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const te=new TextEncoder(),td=new TextDecoder();
+const ITER=600000,CHECK='vault-ok-v1',LOCK_MS=5*60*1000;
+const b64=u=>{let s='';for(const b of u)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const unb64=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+async function aesKey(raw,use){return crypto.subtle.importKey('raw',raw,'AES-GCM',false,use)}
+async function encB(key,bytes){const iv=rnd(12);const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes));const a=new Uint8Array(12+ct.length);a.set(iv);a.set(ct,12);return b64(a)}
+async function decB(key,s){const a=unb64(s);return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:a.slice(0,12)},key,a.slice(12)))}
+async function deriveVault(pw,salt,iter){
+  const k=await crypto.subtle.importKey('raw',te.encode(pw),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:unb64(salt),iterations:iter},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+function genPw(L=20){
+  const g=['abcdefghijkmnpqrstuvwxyz','ABCDEFGHJKLMNPQRSTUVWXYZ','23456789','!@#$%^&*-_=+?'],all=g.join('');
+  for(;;){const b=rnd(256);let o='';for(const x of b){if(x<256-256%all.length)o+=all[x%all.length];if(o.length===L)break}
+    if(o.length===L&&g.every(s=>[...o].some(c=>s.includes(c))))return o}
+}
+async function copy(text,btn){
+  const old=btn.textContent;
+  try{await navigator.clipboard.writeText(text);btn.textContent='Copied'}catch(e){btn.textContent='Copy failed'}
+  setTimeout(()=>{btn.textContent=old},1500);
+}
+const pwToggle=(inp,btn)=>{$(btn).onclick=()=>{const i=$(inp),s=i.type==='password';i.type=s?'text':'password';$(btn).textContent=s?'Hide':'Show'}};
+pwToggle('mp','mpShow');pwToggle('fPw','fPwShow');pwToggle('plain','plainShow');
+
+// tabs
+function tab(t){$('t-vault').setAttribute('aria-selected',t==='vault');$('t-tool').setAttribute('aria-selected',t==='tool');$('v-vault').hidden=t!=='vault';$('v-tool').hidden=t!=='tool'}
+$('t-vault').onclick=()=>tab('vault');$('t-tool').onclick=()=>tab('tool');
+
+// state
+let keyDoc=null,savedKey=null,keyArm=false,db=null,col=null,meta=null,metaKnown=false,vk=null,docs=[],dec=new Map(),open=new Set(),details=new Set(),editId=null,armed=null,lockT=null;
+
+function lockMsg(title,text,form,setup){
+  $('lkTitle').textContent=title;$('lkText').textContent=text;$('lkForm').hidden=!form;
+  $('mp2Wrap').hidden=!setup;$('restoreWrap').hidden=!setup;$('setupNotes').hidden=!setup;$('lkGo').textContent=setup?'Create vault':'Unlock';
+}
+function showLock(){
+  $('lockScr').hidden=false;$('vault').hidden=true;$('lockBtn').hidden=true;
+  if(!metaKnown)return;
+  if(meta)lockMsg('Vault locked','Enter your master password to open your saved passwords.',true,false);
+  else lockMsg('Create your vault','Choose a master password. It locks the key of every password you save, on every device.',true,true);
+}
+function lock(){
+  vk=null;savedKey=null;$('mkKey').value='';$('outPw').textContent='—';keyNote();dec.clear();open.clear();details.clear();editId=null;armed=null;
+  $('form').hidden=true;['mp','mp2','fPw','fSite','fUser','fNote','q'].forEach(i=>$(i).value='');$('list').replaceChildren();
+  showLock();
+}
+$('lockBtn').onclick=lock;
+function bump(){if(!vk)return;clearTimeout(lockT);lockT=setTimeout(lock,LOCK_MS)}
+['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump,{passive:true}));
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&vk){clearTimeout(lockT);lockT=setTimeout(lock,60000)}});
+
+$('lkForm').onsubmit=async e=>{
+  e.preventDefault();$('lkErr').textContent='';
+  const pw=$('mp').value;if(!pw){$('lkErr').textContent='Type your master password';return}
+  $('lkGo').disabled=true;const was=$('lkGo').textContent;$('lkGo').textContent='Working…';
+  try{
+    if(!meta){
+      if(pw.length<10){throw new Error('Use at least 10 characters')}
+      if(pw!==$('mp2').value)throw new Error("The two passwords don't match");
+      const salt=b64(rnd(16)),k=await deriveVault(pw,salt,ITER);
+      const m={salt,iter:ITER,check:await encB(k,te.encode(CHECK)),created:Date.now()};
+      await col.doc('vault').set(m);meta=m;vk=k;
+    }else{
+      const k=await deriveVault(pw,meta.salt,meta.iter);
+      try{if(td.decode(await decB(k,meta.check))!==CHECK)throw 0}catch(x){throw new Error('Wrong master password')}
+      vk=k;
+    }
+    $('mp').value='';$('mp2').value='';
+    await decryptAll();await loadKey();showVault();bump();
+  }catch(x){$('lkErr').textContent=x.message||'Could not save. Try again.'}
+  finally{$('lkGo').disabled=false;$('lkGo').textContent=was}
+};
+
+async function decryptAll(){
+  for(const d of docs){
+    if(dec.has(d.id)&&dec.get(d.id).raw===d.data)continue;
+    try{const m=JSON.parse(td.decode(await decB(vk,d.data.m)));dec.set(d.id,{raw:d.data,...m})}
+    catch(e){dec.set(d.id,{raw:d.data,site:'(could not decrypt)',user:'',note:'',k:null})}
+  }
+  for(const id of [...dec.keys()])if(!docs.some(d=>d.id===id))dec.delete(id);
+}
+function showVault(){$('lockScr').hidden=true;$('vault').hidden=false;$('lockBtn').hidden=false;render()}
+
+const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
+const btn=(txt,cls,fn)=>{const b=el('button','btn sm '+(cls||''),txt);b.type='button';b.onclick=fn;return b};
+async function plainOf(id){const d=dec.get(id);const k=await aesKey(unb64(d.k),['decrypt']);return td.decode(await decB(k,d.raw.p))}
+
+async function render(){
+  if(!vk)return;
+  const q=$('q').value.trim().toLowerCase();
+  const rows=docs.map(d=>({id:d.id,...dec.get(d.id)})).filter(r=>r.site!=null)
+    .filter(r=>!q||(r.site+' '+r.user).toLowerCase().includes(q))
+    .sort((a,b)=>a.site.localeCompare(b.site));
+  $('count').textContent=docs.length?`${rows.length} of ${docs.length} saved`:'';
+  const list=$('list');list.replaceChildren();
+  if(!docs.length){list.append(el('p','empty','No passwords yet. Tap "Add password" to save your first one.'));return}
+  if(!rows.length){list.append(el('p','empty','Nothing matches your search.'));return}
+  for(const r of rows){
+    const it=el('div','item'),top=el('div','top');
+    top.append(el('div','av',(r.site[0]||'?').toUpperCase()));
+    const nm=el('div','nm');nm.append(el('b','',r.site),el('span','',r.user||'No username'));top.append(nm);it.append(top);
+    const acts=el('div','acts');
+    acts.append(btn('Copy password','pri',async e=>copy(await plainOf(r.id),e.target)));
+    if(r.user)acts.append(btn('Copy username','',e=>copy(r.user,e.target)));
+    acts.append(btn(open.has(r.id)?'Hide':'Show','',()=>{open.has(r.id)?open.delete(r.id):open.add(r.id);render()}));
+    acts.append(btn(details.has(r.id)?'Hide keys':'Keys','',()=>{details.has(r.id)?details.delete(r.id):details.add(r.id);render()}));
+    acts.append(btn('Edit','',()=>startEdit(r.id)));
+    acts.append(btn(armed===r.id?'Tap again to delete':'Delete','del',async()=>{
+      if(armed!==r.id){armed=r.id;render();setTimeout(()=>{if(armed===r.id){armed=null;render()}},4000);return}
+      armed=null;try{await col.doc(r.id).delete()}catch(e){alertLine('Could not delete. Try again.')}
+    }));
+    it.append(acts);
+    if(open.has(r.id)){const p=el('div','pwv mono','…');it.append(p);plainOf(r.id).then(t=>p.textContent=t).catch(()=>p.textContent='Could not decrypt')}
+    if(r.note)it.append(el('div','',r.note));
+    if(details.has(r.id)&&r.k){
+      const dt=el('div','det');
+      dt.append(el('b','','Encrypted password'),el('div','mono','enc1.'+r.raw.p),el('b','','Its key'),el('div','mono','key1.'+r.k));
+      it.append(dt);
+    }
+    list.append(it);
+  }
+}
+function alertLine(t){$('count').textContent=t}
+$('q').addEventListener('input',render);
+
+function startEdit(id){
+  editId=id;$('form').hidden=false;$('fErr').textContent='';
+  if(id){const d=dec.get(id);$('fTitle').textContent='Edit password';$('fSite').value=d.site;$('fUser').value=d.user||'';$('fNote').value=d.note||'';$('fPw').value='';plainOf(id).then(t=>{if(editId===id)$('fPw').value=t})}
+  else{$('fTitle').textContent='Add password';['fSite','fUser','fNote','fPw'].forEach(i=>$(i).value='')}
+  $('form').scrollIntoView({block:'nearest'});$('fSite').focus();
+}
+$('addBtn').onclick=()=>startEdit(null);
+$('fCancel').onclick=()=>{$('form').hidden=true;editId=null;$('fPw').value=''};
+$('fGen').onclick=()=>{$('fPw').value=genPw();$('fPw').type='text';$('fPwShow').textContent='Hide'};
+$('form').onsubmit=async e=>{
+  e.preventDefault();$('fErr').textContent='';
+  const site=$('fSite').value.trim(),user=$('fUser').value.trim(),note=$('fNote').value.trim(),pw=$('fPw').value;
+  if(!site||!pw){$('fErr').textContent='Site and password are needed';return}
+  $('fSave').disabled=true;
+  try{
+    const raw=rnd(32),k=await aesKey(raw,['encrypt']);
+    const p=await encB(k,te.encode(pw));
+    const m=await encB(vk,te.encode(JSON.stringify({site,user,note,k:b64(raw)})));
+    const ref=editId?col.doc(editId):col.doc('e-'+b64(rnd(9)));
+    await ref.set({p,m,t:Date.now()});
+    $('form').hidden=true;editId=null;$('fPw').value='';
+  }catch(x){$('fErr').textContent=x&&x.code==='quota_exceeded'?'Storage is full. Delete some entries first.':'Could not save. Check your connection and try again.'}
+  finally{$('fSave').disabled=false}
+};
+
+// local storage on this device
+const KEY='pwvault-store-v1';
+function readStore(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){return {}}}
+let store=readStore(),subs=[];
+const fire=()=>{const sn={docs:Object.entries(store).map(([id,d])=>({id,exists:true,data:()=>d})),metadata:{fromCache:false}};subs.forEach(f=>f(sn))};
+const writeStore=()=>{localStorage.setItem(KEY,JSON.stringify(store));setTimeout(fire,0)};
+col={doc:id=>({set:async d=>{store[id]=d;writeStore()},delete:async()=>{delete store[id];writeStore()}}),
+  onSnapshot:f=>{subs.push(f);setTimeout(fire,0);return()=>{}}};
+addEventListener('storage',e=>{if(e.key===KEY){store=readStore();fire()}});
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+col.onSnapshot(async s=>{
+  const v=s.docs.find(x=>x.id==='vault');
+  docs=s.docs.filter(x=>x.id!=='vault'&&x.id!=='mkkey').map(x=>({id:x.id,data:x.data()}));
+  const kd=s.docs.find(x=>x.id==='mkkey');keyDoc=kd?kd.data():null;
+  meta=v?v.data():null;
+  metaKnown=true;
+  if(vk){await decryptAll();await loadKey();render()}else showLock();
+});
+// backup
+$('expBtn').onclick=()=>{
+  const blob=new Blob([JSON.stringify({app:'password-vault',v:1,exported:Date.now(),store},null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  const d=new Date();a.download=`vault-backup-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.json`;
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  $('bkMsg').textContent='Backup saved to your Downloads.';
+};
+let impArm=null;
+async function doImport(e){
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const j=JSON.parse(await f.text());if(j.app!=='password-vault'||!j.store||!j.store.vault)throw 0;
+    if(meta&&j.store.vault.salt!==meta.salt){
+      if(impArm!==f.name){impArm=f.name;$('bkMsg').textContent='This backup is from a different vault. Importing replaces everything here, and you will unlock with that backup\'s master password. Choose the file again to confirm.';return}
+      store=j.store;
+    }else{store={...store,...j.store}}
+    impArm=null;writeStore();lock();$('bkMsg').textContent='';
+    $('lkErr').textContent='Backup imported. Unlock with your master password.';
+  }catch(x){$('bkMsg').textContent="That file isn't a vault backup.";$('lkErr').textContent=vk?'':"That file isn't a vault backup."}
+}
+$('impFile').onchange=doImport;$('impFile2').onchange=doImport;
+// install as app
+let deferred=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('install').hidden=false});
+$('install').onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$('install').hidden=true};
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+// make password: plain text + key -> same strong password every time
+async function makePw(plain,key,L){
+  const k=await crypto.subtle.importKey('raw',te.encode(plain),'PBKDF2',false,['deriveBits']);
+  const bytes=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:te.encode('mkpw-v1|'+key),iterations:200000},k,4096));
+  const g=['abcdefghijkmnpqrstuvwxyz','ABCDEFGHJKLMNPQRSTUVWXYZ','23456789','!@#$%^&*-_=+?'],all=g.join('');
+  let i=0;
+  while(i<bytes.length){let o='';while(o.length<L&&i<bytes.length){const x=bytes[i++];if(x<256-256%all.length)o+=all[x%all.length]}
+    if(o.length===L&&g.every(c=>[...o].some(ch=>c.includes(ch))))return o}
+  return null;
+}
+let mkJob=0,mkT;
+function remake(){
+  clearTimeout(mkT);const my=++mkJob;
+  const p=$('plain').value,k=$('mkKey').value.trim(),L=+$('len').value;
+  if(!p||!k){$('outPw').textContent='—';return}
+  $('outPw').textContent='Working…';
+  mkT=setTimeout(async()=>{const r=await makePw(p,k,L);if(my===mkJob)$('outPw').textContent=r||'Try a longer length'},250);
+}
+pwToggle('mkKey','mkKeyShow');
+['plain','mkKey'].forEach(i=>$(i).addEventListener('input',remake));
+$('len').addEventListener('input',()=>{$('lenV').textContent=$('len').value;remake()});
+function keyNote(){
+  const n=$('keyNote');
+  if(!vk)n.textContent='Unlock your vault to fill in your saved key automatically.';
+  else if(savedKey)n.textContent='Your saved key is filled in.';
+  else n.textContent='No key yet. Press Generate new key to make your first one.';
+}
+async function loadKey(){
+  if(!vk)return;
+  if(keyDoc){try{savedKey=td.decode(await decB(vk,keyDoc.m))}catch(e){savedKey=null}}else savedKey=null;
+  if(savedKey&&!$('mkKey').value){$('mkKey').value=savedKey;remake()}
+  keyNote();
+}
+$('newKey').onclick=async()=>{
+  if(!vk){const n=$('keyNote');n.replaceChildren('Your vault is locked. Unlock it first so your key can be saved. ');const g=el('button','btn sm','Go to vault');g.type='button';g.onclick=()=>tab('vault');n.append(g);return}
+  if(savedKey&&!keyArm){keyArm=true;$('newKey').textContent='Replace key? Old passwords stop matching. Tap again';setTimeout(()=>{keyArm=false;$('newKey').textContent='Generate new key'},5000);return}
+  keyArm=false;$('newKey').textContent='Generate new key';
+  const k='key1.'+b64(rnd(32));
+  try{await col.doc('mkkey').set({m:await encB(vk,te.encode(k)),t:Date.now()});savedKey=k;$('mkKey').value=k;remake();keyNote()}
+  catch(e){$('keyNote').textContent='Could not save the key ('+((e&&(e.code||e.message))||'unknown error')+'). Try again.'}
+};
+keyNote();
+document.querySelectorAll('[data-copy-in]').forEach(b=>b.onclick=()=>{const t=$(b.dataset.copyIn).value;if(t)copy(t,b)});
+$('toVault').onclick=()=>{
+  const pw=$('outPw').textContent,k=$('mkKey').value.trim();
+  if(!pw||pw==='—'||pw==='Working…')return;
+  tab('vault');
+  if(!vk){$('lkErr').textContent='Unlock your vault first, then press Save to vault again.';return}
+  startEdit(null);$('fPw').value=pw;$('fNote').value='Made with Make password';
+};
+document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>{const t=$(b.dataset.copy).textContent;if(t&&t!=='—')copy(t,b)});
+}
+</script>
+</body>
+</html>
