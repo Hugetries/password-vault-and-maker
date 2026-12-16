@@ -52,7 +52,7 @@ with sync_playwright() as p:
   B.screenshot(path='m_lock.png')
   B.click('#moreOpts');B.click('#ghFirst');B.fill('#tok1','ghp_good');B.fill('#acct','andrew');B.click('#tok1Go');W(1500)
   ok('B: downloaded, shows unlock',B.inner_text('#lkTitle')=='Sign in',B.inner_text('#lkTitle'))
-  ok('B: sign-in screen offers no other options',not B.is_visible('#moreOpts') and not B.is_visible('#ghFirst'))
+  ok('B: sign-in screen offers only "Get my vault from GitHub"',B.inner_text('#moreOpts')=='Use my account from another device' and not B.is_visible('#ghFirst'))
   B.fill('#acct','andrew');B.fill('#mp','mango river laptop');setkey(B);B.click('#lkGo');W(3000)
   ok('B: has 2 entries',B.inner_text('#count')=='2 saved',B.inner_text('#count'))
   ok('B: sync on after unlock',B.is_visible('#syncPill'),B.inner_text('#syncTxt'))

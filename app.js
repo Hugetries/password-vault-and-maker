@@ -152,7 +152,7 @@ function showLock(){
   $('lkText').textContent=setup?'Pick a username and a plain text you can remember. Next, the app gives you an account key to keep safe.':'';$('lkText').hidden=!setup;
   $('mpLbl').textContent=setup?'Master password':'Password';
   $('mp2Wrap').hidden=!setup;$('strWrap').hidden=!setup;$('setupNotes').hidden=!setup;$('lkGo').textContent=setup?'Create account':'Sign in';
-  $('moreOpts').hidden=!setup;if(!setup)$('setupAlt').hidden=true;
+  $('moreOpts').hidden=false;$('moreOpts').textContent=setup?'Other options':'Use my account from another device';$('setupAlt').hidden=true;
   $('codeWrap').hidden=setup;$('keyWrap').hidden=setup;$('mpLbl').textContent=setup?'Plain text you can remember':'Plain text';
   $('modeLink').textContent=setup?'Already have an account? Sign in':'Create a new account';
   $('legacyNote').hidden=setup||!legacyExists();
@@ -491,8 +491,9 @@ $('ghOff').onclick=()=>{
   offArm=false;$('ghOff').textContent='Disconnect this device';localStorage.removeItem(SYNC);token=null;lastOk=0;setSync('off','Not connected');toast('Sync turned off on this device');
 };
 // first-time download on a new device
-let pendingTok=null;
-$('ghFirst').onclick=()=>{$('ghFirstBox').hidden=!$('ghFirstBox').hidden;if(!$('ghFirstBox').hidden)$('tok1').focus()};
+let pendingTok=null,replArm=null;
+$('ghFirst').onclick=()=>{replArm=null;$('tok1Go').textContent='Download my vault';$('ghFirstBox').hidden=!$('ghFirstBox').hidden;if(!$('ghFirstBox').hidden)$('tok1').focus()};
+$('acct').addEventListener('input',()=>{if(replArm){replArm=null;$('tok1Go').textContent='Download my vault'}});
 $('tok1Go').onclick=async()=>{
   if(!normUser($('acct').value)){$('lkErr').textContent='Type your username first (the same one as on your other device).';return}
   const tk=$('tok1').value.trim();if(!tk){$('lkErr').textContent='Paste your GitHub token';return}
@@ -501,7 +502,13 @@ $('tok1Go').onclick=async()=>{
     const repo=await resolveRepo($('repo1').value,tk);
     const {rs}=await readRemote(repo,tk);if(!rs||!rs.vault)throw new Error('No vault in '+repo+' yet. Set up sync on your other device first.');
     const user=normUser($('acct').value);if(!user)throw new Error('Type your username first (the same one as on your other device).');
-    const slot=await slotOf(user);if(localStorage.getItem(akey(slot,'store')))throw new Error('That username is already used on this device.');
+    const slot=await slotOf(user),cur=readJ(akey(slot,'store'),null);
+    if(cur&&cur.vault&&cur.vault.salt!==rs.vault.salt){   // a different vault with this username is on the device
+      if(replArm!==slot){replArm=slot;$('tok1Go').textContent="Replace this device's copy";
+        $('lkErr').textContent=`This device already has a different "${user}" that does not match GitHub. Tap "Replace this device's copy" to use the one on GitHub instead. The old copy is kept as a backup.`;return}
+      localStorage.setItem(akey(slot,'prev'),JSON.stringify(cur));
+    }
+    replArm=null;$('tok1Go').textContent='Download my vault';
     localStorage.setItem(akey(slot,'store'),JSON.stringify(rs));localStorage.setItem(akey(slot,'sync'),JSON.stringify({repo}));pendingTok=tk;
     $('tok1').value='';$('ghFirstBox').hidden=true;mode='signin';showLock();$('acct').value=user;
     $('lkErr').textContent='';toast('Vault downloaded. Sign in with your password.');
