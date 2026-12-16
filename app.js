@@ -64,7 +64,7 @@ $('mp').addEventListener('input',()=>{if(!meta)showStr($('mp').value,'sBar','sTx
 $('cpNew').addEventListener('input',()=>showStr($('cpNew').value,'cBar','cTxt'));
 
 // tabs
-function tab(t){['vault','sync'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k===t);$('v-'+k).hidden=k!==t})}
+function tab(t){if(!vk)t='vault';['vault','sync'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k===t);$('v-'+k).hidden=k!==t})}
 $('t-vault').onclick=()=>tab('vault');$('t-sync').onclick=()=>tab('sync');
 
 // ---------- validation of anything loaded from storage, backups or GitHub ----------
@@ -111,7 +111,7 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
 
 // ---------- lock screen ----------
 function showLock(){
-  $('lockScr').hidden=false;$('vault').hidden=true;$('lockBtn').hidden=true;$('lkForm').hidden=!!stage2;$('codeForm').hidden=!stage2;
+  $('lockScr').hidden=false;$('vault').hidden=true;$('lockBtn').hidden=true;$('tabs').hidden=true;$('v-sync').hidden=true;$('v-vault').hidden=false;$('lkForm').hidden=!!stage2;$('codeForm').hidden=!stage2;
   const setup=!meta;
   $('lkTitle').textContent=setup?'Create your vault':'Vault locked';
   $('lkText').textContent=setup?'Choose a master password. It locks every password and key you save.':'Enter your master password to open your passwords.';
@@ -186,7 +186,7 @@ async function decryptAll(){
   }
   for(const id of [...dec.keys()])if(!docs.some(d=>d.id===id))dec.delete(id);
 }
-function showVault(){$('lockScr').hidden=true;$('vault').hidden=false;$('lockBtn').hidden=false;render();syncUI()}
+function showVault(){$('lockScr').hidden=true;$('vault').hidden=false;$('lockBtn').hidden=false;$('tabs').hidden=false;render();syncUI()}
 const COLORS=['#ffd84a','#7cc4ff','#8de0a6','#ffb38a','#c9b6ff','#ff9db5','#7fe0d4'];
 const colorOf=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return COLORS[h%COLORS.length]};
 const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};

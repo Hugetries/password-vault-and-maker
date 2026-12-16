@@ -29,7 +29,7 @@ An encrypted password manager that runs in your browser and installs like an app
 ### Sync between phone and laptop
 1. [Create a repository](https://github.com/new?name=vault-data&visibility=private) named **vault-data** and choose **Private**.
 2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new): pick an expiry, choose **Only select repositories → vault-data**, and set **Repository permissions → Contents → Read and write**.
-3. **First device:** unlock → **Sync & security** → paste the token → **Connect and sync**.
+3. **First device:** unlock → **Sync & security** tab → paste the token → **Connect and sync**.
 4. **Other device:** on the **Create your vault** screen tap **Sync from GitHub**, paste the same token, then unlock with your master password.
 
 The app refuses to sync to a public repository and stops uploading if the repository is ever made public. If you used the older secret-gist sync, the app shows a link so you can delete the old gist.
@@ -37,7 +37,7 @@ The app refuses to sync to a public repository and stops uploading if the reposi
 The app syncs after every change, when you open it, and every minute while it's open.
 
 ### Two-step login
-Unlock → **Sync & security** → **Turn on two-step login**. Then scan the QR code (or type the setup key), enter the 6-digit code, and **save the 8 recovery codes** somewhere safe. From then on, every unlock asks for a code, on all your synced devices.
+Unlock → **Sync & security** tab → **Turn on two-step login**. Then scan the QR code (or type the setup key), enter the 6-digit code, and **save the 8 recovery codes** somewhere safe. From then on, every unlock asks for a code, on all your synced devices.
 
 ## Security
 
@@ -48,6 +48,7 @@ Unlock → **Sync & security** → **Turn on two-step login**. Then scan the QR 
 | Tamper-proof records | Each record is bound to its own id and timestamp. An old copy, a copy moved to another entry, or a delete that wasn't made with your key is rejected, even if it comes from your own GitHub gist. |
 | No outside code | A strict Content-Security-Policy and self-hosted fonts mean the app talks only to GitHub's API. It won't run inside another site's frame (clickjacking protection). |
 | Two-step login | TOTP (RFC 6238). Each code works only once, and recovery codes are single-use. |
+| Settings only inside the vault | **Sync & security** (sync, backup, two-step login, master password, wipe) only appears after you unlock. The lock screen shows nothing but the unlock form. |
 | Changing the master password | Only inside the unlocked vault, and it needs the current master password **plus** your authenticator code when two-step login is on. |
 | Wrong guesses | After 3 wrong master passwords or codes, you wait 5 s, then longer each time, up to 5 minutes. |
 | Less exposure | Locks **as soon as you leave the app** and after 5 minutes without use. Shown passwords hide after 20 s and the clipboard clears 30 s after a copy. |
@@ -62,12 +63,12 @@ Two rounds of VAPT found 10 weaknesses, and all are fixed. The details are in [S
 
 ## Tests
 
-138 automated checks in [`tests/`](tests/), run with Playwright against a mocked GitHub API:
+141 automated checks in [`tests/`](tests/), run with Playwright against a mocked GitHub API:
 
 | Suite | Checks | What it covers |
 |---|---|---|
 | `qa.py` | 47 | Everyday use on two devices: vault, make password, sync, backup, lock, master password change, wipe |
-| `make_in_vault.py` | 19 | Make password inside Add/Edit, site + username, Made-from-key tag, phone layout |
+| `make_in_vault.py` | 22 | Make password inside Add/Edit, site + username, Made-from-key tag, settings only inside the unlocked vault, phone layout |
 | `repo_sync.py` | 21 | Private repository sync: public repos refused, conflicts, new device, old-gist notice, protected master password change |
 | `twostep.py` | 23 | Two-step login (codes checked against pyotp, QR code decoded with OpenCV) |
 | `vapt.py` | 13 | Round 1 attacks: XSS, clickjacking, malicious backups, fake password change, token leaks |

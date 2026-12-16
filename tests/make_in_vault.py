@@ -16,7 +16,9 @@ with sync_playwright() as p:
     pg=c.new_page();pg.on('pageerror',lambda e:errs.append(str(e)));pg.goto(URL);pg.wait_for_timeout(500);return pg
   A=dev();W=A.wait_for_timeout
   ok('No separate Make password tab',A.locator('#t-make').count()==0)
+  ok('Lock screen shows no Sync & security tab',not A.is_visible('#tabs') and not A.is_visible('#t-sync'))
   A.fill('#mp','mango river laptop');A.fill('#mp2','mango river laptop');A.click('#lkGo');W(2500)
+  ok('Tabs appear inside the unlocked vault',A.is_visible('#t-sync') and A.inner_text('#t-vault').strip()=='Passwords')
   A.click('#addBtn');W(200)
   ok('Maker is inside the Add password panel',A.is_visible('#mkBox') and A.is_visible('#plain'))
   ok('Without a key it says how to make one',A.is_visible('#mkNoKey'))
@@ -42,6 +44,8 @@ with sync_playwright() as p:
   A.click('#addBtn');A.fill('#fSite','shopee');A.fill('#plain','shopee andrew');W(1500);mp_=A.inner_text('#outPw');A.click('#fGen');W(100)
   ok('Generate (random) replaces a made password',A.input_value('#fPw')!=mp_ and len(A.input_value('#fPw'))==20)
   A.click('#fSave');W(500);ok('Random password saved without tag',A.inner_text('#list').count('Made from key')==0)
+  A.click('#t-sync');W(200);A.click('#lockBtn');W(300)
+  ok('Locking from Sync & security hides it again',not A.is_visible('#tabs') and not A.is_visible('#v-sync') and A.is_visible('#lockScr'))
   # mobile layout of the panel
   M=dev({'width':390,'height':844});M.fill('#mp','mango river laptop');M.fill('#mp2','mango river laptop');M.click('#lkGo');M.wait_for_timeout(2500)
   M.click('#t-sync');M.click('#newKey');M.wait_for_timeout(500);M.click('#t-vault');M.click('#addBtn');M.fill('#fSite','gmail');M.fill('#fUser','andrew');M.click('#suggest');M.wait_for_timeout(1500)

@@ -57,9 +57,9 @@ with sync_playwright() as p:
   A.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false})")
   ok('Leaving during code step goes back to password',A.is_visible('#lkForm') and not A.is_visible('#codeForm'))
   # code step cannot be skipped by tab switching
-  A.fill('#mp','mango river laptop');A.click('#lkGo');W(2500);A.click('#t-sync');W(200)
-  ok('Make password has no key while code pending',A.input_value('#mkKey')=='')
-  A.click('#t-vault');A.fill('#code',fresh(totp));A.click('#codeGo');W(1500)
+  A.fill('#mp','mango river laptop');A.click('#lkGo');W(2500)
+  ok('Sync & security not reachable while code pending',not A.is_visible('#tabs') and not A.is_visible('#v-sync') and A.input_value('#mkKey')=='')
+  A.fill('#code',fresh(totp));A.click('#codeGo');W(1500)
   # sync to B, B must also ask for code
   A.click('#t-sync');A.fill('#tok',TOK);A.click('#ghConnect');W(2000)
   B=dev({'width':390,'height':844},'dark');B.click('#ghFirst');B.fill('#tok1',TOK);B.click('#tok1Go');W(1500)
