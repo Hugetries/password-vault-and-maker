@@ -17,6 +17,7 @@ with sync_playwright() as p:
   b=p.chromium.launch(executable_path=CHROME,args=['--no-sandbox']);c=b.new_context(service_workers='block',permissions=['clipboard-read','clipboard-write'])
   URL=f'http://127.0.0.1:{srv.server_address[1]}/';A=c.new_page();W=A.wait_for_timeout;errs=[];A.on('pageerror',lambda e:errs.append(str(e)));A.goto(URL);W(500)
   A.fill('#mp','mango river laptop');A.fill('#mp2','mango river laptop');A.click('#lkGo');W(2500)
+  A.wait_for_selector('#addBtn',state='visible',timeout=60000)  # old version: wait for the slow key derivation
   A.click('#addBtn');A.fill('#fSite','bank');A.fill('#fPw','Old#Secret1');A.click('#fSave');W(400)
   A.click('#addBtn');A.fill('#fSite','temp');A.fill('#fPw','x');A.click('#fSave');W(400)
   A.fill('#q','temp');A.click('#list button[aria-label=Delete]');A.click('#list button[aria-label="Tap again to delete"]');W(400);A.fill('#q','')

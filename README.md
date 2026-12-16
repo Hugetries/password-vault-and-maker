@@ -22,6 +22,7 @@ An encrypted password manager that runs in your browser and installs like an app
 2. **Create account**: pick a username and a master password of at least 12 characters. A phrase of 4 or more random words works well. You need **both** to sign in, and **there is no reset**: if you forget either, nobody can open the vault.
    *Updating from an earlier version?* Sign in with any username you like and your existing password. That username becomes your account.
 3. Add your passwords with **Add password**, or tap **Generate** for a strong random one.
+4. The phone's **Back** button closes panels and returns to Passwords. On Passwords, press Back twice to lock. Leaving the app also locks it.
 
 ### Make password
 1. Once: **Sync & security → Make-password key → Generate new key**. The key is saved (encrypted) in your vault and synced.
@@ -67,13 +68,13 @@ Two rounds of VAPT found 10 weaknesses, and all are fixed. The details are in [S
 
 ## Tests
 
-169 automated checks in [`tests/`](tests/), run with Playwright against a mocked GitHub API:
+174 automated checks in [`tests/`](tests/), run with Playwright against a mocked GitHub API:
 
 | Suite | Checks | What it covers |
 |---|---|---|
 | `qa.py` | 48 | Everyday use on two devices: vault, make password, sync, backup, lock, master password change, wipe |
 | `accounts.py` | 22 | Accounts: separate vaults, no username leaks, same error and timing for unknown usernames, username bound into the key, per-account sync, removing one account |
-| `make_in_vault.py` | 22 | Make password inside Add/Edit, site + username, Made-from-key tag, settings only inside the unlocked vault, phone layout |
+| `make_in_vault.py` | 27 | Make password inside Add/Edit, site + username, Made-from-key tag, settings only inside the unlocked vault, phone Back button, phone layout |
 | `repo_sync.py` | 21 | Private repository sync: public repos refused, conflicts, new device, old-gist notice, protected master password change |
 | `twostep.py` | 26 | Two-step login (codes checked against pyotp, QR code decoded with OpenCV) |
 | `vapt.py` | 13 | Round 1 attacks: XSS, clickjacking, malicious backups, fake password change, token leaks |

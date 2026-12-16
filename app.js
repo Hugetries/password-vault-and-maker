@@ -76,7 +76,21 @@ $('mp').addEventListener('input',()=>{if(mode==='create')showStr($('mp').value,'
 $('cpNew').addEventListener('input',()=>showStr($('cpNew').value,'cBar','cTxt'));
 
 // tabs
-function tab(t){if(!vk)t='vault';['vault','sync'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k===t);$('v-'+k).hidden=k!==t})}
+// ---------- Back button: close panel -> back to Passwords -> press twice to lock ----------
+let skipPop=0,backArm=false;
+const navTop=()=>history.state&&history.state.pv;
+function navPush(v){if(vk&&navTop()!==v)history.pushState({pv:v},'')}
+function navPop(v){if(navTop()===v){skipPop++;history.back()}}
+addEventListener('popstate',()=>{
+  if(skipPop){skipPop--;return}
+  if(!vk)return;
+  if(!$('ov').hidden){closeForm(true);return}
+  if(!$('v-sync').hidden){tab('vault',true);return}
+  if(backArm){backArm=false;lock();return}
+  backArm=true;toast('Press back again to lock');history.pushState({pv:'main'},'');setTimeout(()=>{backArm=false},2000);
+});
+function tab(t,fromBack){
+  if(vk&&!fromBack){if(t==='sync')navPush('sync');else navPop('sync')}if(!vk)t='vault';['vault','sync'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k===t);$('v-'+k).hidden=k!==t})}
 $('t-vault').onclick=()=>tab('vault');$('t-sync').onclick=()=>tab('sync');
 
 // ---------- validation of anything loaded from storage, backups or GitHub ----------
@@ -225,7 +239,7 @@ async function decryptAll(){
   }
   for(const id of [...dec.keys()])if(!docs.some(d=>d.id===id))dec.delete(id);
 }
-function showVault(){$('who').textContent=acctName||'';$('lockScr').hidden=true;$('vault').hidden=false;$('lockBtn').hidden=false;$('tabs').hidden=false;render();syncUI()}
+function showVault(){if(navTop()!=='main')history.pushState({pv:'main'},'');$('who').textContent=acctName||'';$('lockScr').hidden=true;$('vault').hidden=false;$('lockBtn').hidden=false;$('tabs').hidden=false;render();syncUI()}
 const COLORS=['#ffd84a','#7cc4ff','#8de0a6','#ffb38a','#c9b6ff','#ff9db5','#7fe0d4'];
 const colorOf=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return COLORS[h%COLORS.length]};
 const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
@@ -268,7 +282,7 @@ function render(){
 $('q').addEventListener('input',render);
 
 // add / edit sheet
-function openForm(id){
+function openForm(id){navPush('form');
   editId=id;$('ov').hidden=false;$('fErr').textContent='';$('fPw').type='password';$('fPwShow').textContent='Show';
   made=null;$('plain').value='';$('mkUsed').textContent='';$('outPw').textContent='—';
   if(id){const d=dec.get(id);$('fTitle').textContent='Edit password';$('fSite').value=d.site;$('fUser').value=d.user||'';$('fNote').value=d.note||'';$('fPw').value='';plainOf(id).then(t=>{if(editId===id)$('fPw').value=t});
@@ -277,7 +291,7 @@ function openForm(id){
   $('mkNoKey').hidden=!!savedKey;
   setTimeout(()=>$('fSite').focus(),30);
 }
-function closeForm(){$('ov').hidden=true;editId=null;made=null;$('fPw').value='';$('plain').value='';$('outPw').textContent='—'}
+function closeForm(fromBack){if(!fromBack)navPop('form');$('ov').hidden=true;editId=null;made=null;$('fPw').value='';$('plain').value='';$('outPw').textContent='—'}
 $('addBtn').onclick=()=>openForm(null);
 $('fCancel').onclick=closeForm;
 $('ov').addEventListener('click',e=>{if(e.target===$('ov'))closeForm()});
