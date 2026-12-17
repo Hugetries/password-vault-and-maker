@@ -17,7 +17,8 @@ const kdfIn=(user,pw,kdf,key)=>kdf===3?normUser(user)+'\n'+pw+'\n'+(key||''):kdf
 // account key: 160 random bits, shown once, never stored on the device
 const KEYRE=/[A-Z2-7]{4}(?:-[A-Z2-7]{4}){7}/;
 function genAcctKey(){return b32enc(rnd(20)).match(/.{4}/g).join('-')}
-function normKey(v){const m=(v||'').toUpperCase().replace(/0/g,'O').replace(/1/g,'I').replace(/8/g,'B').replace(/[^A-Z2-7]/g,'');return m.length===32?m:''}   // 0/1/8 never appear in a key: read them as O/I/B
+function normKey(v){const f=(v||'').toUpperCase().match(KEYRE);if(f)v=f[0];   // pasted the whole key file? take just the key
+  const m=(v||'').toUpperCase().replace(/0/g,'O').replace(/1/g,'I').replace(/8/g,'B').replace(/[^A-Z2-7]/g,'');return m.length===32?m:''}   // 0/1/8 never appear in a key: read them as O/I/B
 const accountsExist=()=>Object.keys(localStorage).some(k=>/^pwv2:.+:store$/.test(k))||!!(()=>{try{return JSON.parse(localStorage.getItem(L_STORE)).vault}catch(e){return null}})();
 const legacyExists=()=>{try{return !!JSON.parse(localStorage.getItem(L_STORE)).vault}catch(e){return false}};
 const b64=u=>{let s='';for(const b of u)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
