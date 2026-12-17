@@ -587,8 +587,9 @@ function cancelKit(){if(!pending)return;const k=pending.kind;pending=null;$('kit
 $('kitCancel').onclick=cancelKit;
 $('kitCopy').onclick=()=>{if(pending)copy(pending.key,'Key')};
 $('kitDl').onclick=()=>{if(!pending)return;
-  const txt=`Password vault - account key\n\n${pending.key}\n\nTo sign in you need your username, your plain text and this key.\nKeep this file private. It is not saved in the app.\n`;
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download='password-vault-key.txt';
+  const who=pending.user||acctName||'',day=new Date().toISOString().slice(0,10);
+  const txt=`Password vault - account key\n\nUsername: ${who}\nMade on: ${day}\n\n${pending.key}\n\nTo sign in you need your username, your plain text and this key.\nIf you have several key files, use the newest one for this username.\nKeep this file private. It is not saved in the app.\n`;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download=`password-vault-key-${who.replace(/[^a-z0-9_-]/gi,'')||'account'}-${day}.txt`;
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('Key file saved to Downloads')};
 $('kitOk').onclick=async()=>{
   if(!pending)return;if(!$('kitSaved').checked){$('kitErr').textContent='Save your key first, then tick the box.';return}
