@@ -179,8 +179,14 @@ function waitTick(){   // live countdown: the Sign in button is paused until the
 async function finishUnlock(){localStorage.removeItem(FAIL);if(!strict)await migrate();if(await kickedHere()){goKicked();return}await noteSignIn();await decryptAll();loadKey();showVault();bump();await loadToken()}
 function bump(){if(!vk)return;clearTimeout(lockT);lockT=setTimeout(lock,LOCK_MS)}
 ['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump,{passive:true}));
-const leave=()=>{cancelKit();if(vk)lock();else{['acct','akey','mp','mp2','code'].forEach(i=>$(i).value='');$('lkErr').textContent=''}};
-document.addEventListener('visibilitychange',()=>{if(document.hidden)leave();else if(clipT&&Date.now()>clipAt)clearClip()});
+// Leaving the app locks an open vault at once. On the sign-in screen (and while the new key is shown) you get 2 minutes,
+// so you can switch to your authenticator app or save the key and come back without losing what you typed.
+const GRACE=120000;let leftAt=0;
+const clearSignin=()=>{cancelKit();['acct','akey','mp','mp2','code'].forEach(i=>$(i).value='');$('lkErr').textContent=''};
+const leave=()=>{if(vk&&$('kitOv').hidden){lock();return}leftAt=Date.now()};
+const back=()=>{if(leftAt&&Date.now()-leftAt>GRACE){cancelKit();if(vk)lock();else clearSignin()}leftAt=0};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)leave();else{back();if(clipT&&Date.now()>clipAt)clearClip()}});
+addEventListener('pageshow',e=>{if(e.persisted)back()});
 addEventListener('pagehide',leave);
 
 const DUMMY=b64(new Uint8Array(16));

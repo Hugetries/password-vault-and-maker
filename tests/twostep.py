@@ -58,9 +58,10 @@ with sync_playwright() as p:
   A.evaluate("localStorage.removeItem('pwvault-fail-v1')")
   # leaving the app wipes what was typed on the sign-in screen
   A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code','12')
-  A.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))");W(200)
-  A.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false})")
-  ok('Leaving the app clears the sign-in form',A.input_value('#mp')=='' and A.input_value('#code')=='')
+  A.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))");W(200);A.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});document.dispatchEvent(new Event('visibilitychange'))");W(200)
+  ok('Quick switch to the authenticator app keeps what was typed',A.input_value('#mp')=='mango river laptop' and A.input_value('#code')=='12')
+  A.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))");W(200);A.evaluate("window._dn=Date.now;Date.now=()=>window._dn()+121000");A.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});document.dispatchEvent(new Event('visibilitychange'))");W(200);A.evaluate("Date.now=window._dn")
+  ok('Away more than 2 minutes clears the sign-in form',A.input_value('#mp')=='' and A.input_value('#code')=='')
   ok('Sync & security not reachable before sign-in',not A.is_visible('#tabs') and not A.is_visible('#v-sync') and A.input_value('#mkKey')=='')
   A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code',fresh(totp));setkey(A);A.click('#lkGo');W(3000)
   # sync to B, B must also ask for code

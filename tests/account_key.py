@@ -55,9 +55,10 @@ with sync_playwright() as p:
   ok('A file without a key is refused','No account key' in A.inner_text('#lkErr'))
   # leaving the app while the key is on screen
   A.click('#modeLink');A.fill('#acct','sister');A.fill('#mp','purple ocean bicycle');A.fill('#mp2','purple ocean bicycle');A.click('#lkGo');W(600)
-  A.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))");W(200)
-  A.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false})")
-  ok('Leaving the app hides the key and cancels the new account',not A.is_visible('#kitOv') and A.inner_text('#kitKey')=='' and not A.evaluate("Object.keys(localStorage).filter(k=>/^pwv2:.+:store$/.test(k)).length>1"))
+  A.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))");W(200);A.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});document.dispatchEvent(new Event('visibilitychange'))");W(200)
+  ok('Quick switch away (to save the key) keeps the key on screen',A.is_visible('#kitOv') and A.inner_text('#kitKey')!='')
+  A.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))");W(200);A.evaluate("Date.now=(n=>()=>n()+121000)(Date.now)");A.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});document.dispatchEvent(new Event('visibilitychange'))");W(300)
+  ok('Away more than 2 minutes: key hidden and new account cancelled',not A.is_visible('#kitOv') and A.inner_text('#kitKey')=='' and not A.evaluate("Object.keys(localStorage).filter(k=>/^pwv2:.+:store$/.test(k)).length>1"))
   # change plain text and key
   if A.inner_text('#lkTitle')!='Sign in':A.click('#modeLink')
   signin(A,'andrew','andrew swims at 7',key);A.click('#t-sync');W(300)
