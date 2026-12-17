@@ -587,9 +587,9 @@ function cancelKit(){if(!pending)return;const k=pending.kind;pending=null;$('kit
 $('kitCancel').onclick=cancelKit;
 $('kitCopy').onclick=()=>{if(pending)copy(pending.key,'Key')};
 $('kitDl').onclick=()=>{if(!pending)return;
-  const who=pending.user||acctName||'',day=new Date().toISOString().slice(0,10);
-  const txt=`Password vault - account key\n\nUsername: ${who}\nMade on: ${day}\n\n${pending.key}\n\nTo sign in you need your username, your plain text and this key.\nIf you have several key files, use the newest one for this username.\nKeep this file private. It is not saved in the app.\n`;
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download=`password-vault-key-${who.replace(/[^a-z0-9_-]/gi,'')||'account'}-${day}.txt`;
+  const d=new Date(),day=d.toISOString().slice(0,10),hm=String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0');
+  const txt=`Password vault - account key\n\nMade on: ${d.toLocaleString()}\n\n${pending.key}\n\nTo sign in you need your username, your plain text and this key.\nIf you have several key files, the one that works is the one made with that account.\nKeep this file private. It is not saved in the app.\n`;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download=`password-vault-key-${day}-${hm}.txt`;
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('Key file saved to Downloads')};
 $('kitOk').onclick=async()=>{
   if(!pending)return;if(!$('kitSaved').checked){$('kitErr').textContent='Save your key first, then tick the box.';return}
