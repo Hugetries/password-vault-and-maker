@@ -17,7 +17,7 @@ with sync_playwright() as p:
     c=b.new_context(service_workers='block');c.route('https://api.github.com/**',api);pg=c.new_page();pg.on('pageerror',lambda e:errs.append(str(e)));pg.goto(URL);pg.wait_for_timeout(500);return pg
   def signin(pg,u,pt,key,c=''):
     pg.evaluate("localStorage.removeItem('pwvault-fail-v1')");pg.fill('#acct',u);pg.fill('#mp',pt);pg.fill('#akey',key)
-    if pg.is_visible('#code'):pg.fill('#code',c)
+    pg.evaluate("v=>{document.getElementById('code').value=v}",c)
     pg.click('#lkGo')
     for _ in range(60):
       if pg.is_visible('#vault') or pg.inner_text('#lkErr'):break

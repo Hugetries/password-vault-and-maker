@@ -52,11 +52,11 @@ try:
    totp_old=remote()['totp']
    A.click('#t-sync');A.fill('#tfaOffCode',fresh(T));A.click('#tfaNewRec');W(1000);A.click('#recDone');W(1500);sync()
    st=remote();st['totp']=dict(totp_old,t=now()+2500);put_remote(st);sync()
-   A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.click('#useRec');A.fill('#code',rec1[1]);setkey(A);A.click('#lkGo');W(3000)
+   A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.evaluate("document.getElementById('useRec').click()");A.evaluate("v=>{document.getElementById('code').value=v}",rec1[1]);setkey(A);A.click('#lkGo');W(3000)
    ok('Replay: old (revoked) recovery codes restored from GitHub do not work',not A.is_visible('#vault'))
    if not A.is_visible('#vault'):
-     A.evaluate("localStorage.removeItem('pwvault-fail-v1')");A.click('#useRec') if 'Recovery' in A.inner_text('#codeLbl') else None;A.fill('#acct','andrew');A.fill('#mp','mango river laptop')
-     A.fill('#code',fresh(T));A.click('#lkGo');W(3000)
+     A.evaluate("localStorage.removeItem('pwvault-fail-v1')");A.evaluate("document.getElementById('useRec').click()") if 'Recovery' in A.inner_text('#codeLbl') else None;A.fill('#acct','andrew');A.fill('#mp','mango river laptop')
+     A.evaluate("v=>{document.getElementById('code').value=v}",fresh(T));A.click('#lkGo');W(3000)
    # --- 2FA off-proof replay: off, capture tombstone, on again, replay
    A.evaluate("localStorage.removeItem('pwvault-fail-v1')")
    A.click('#t-sync');A.fill('#tfaOffCode',fresh(T));A.click('#tfaOffGo');W(2000);sync();off_old=remote()['totp']
@@ -64,8 +64,8 @@ try:
    st=remote();st['totp']=dict(off_old,t=now()+3000);put_remote(st);sync()
    A.click('#t-sync');W(300);ok('Replay: old "2FA off" record cannot switch 2FA off again',A.inner_text('#tfaTxt').startswith('On'),A.inner_text('#tfaTxt'))
    # --- TOTP code reuse
-   A.click('#lockBtn');code=fresh(T2);A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code',code);setkey(A);A.click('#lkGo');W(3000)
-   A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code',code);setkey(A);A.click('#lkGo');W(3000)
+   A.click('#lockBtn');code=fresh(T2);A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.evaluate("v=>{document.getElementById('code').value=v}",code);setkey(A);A.click('#lkGo');W(3000)
+   A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.evaluate("v=>{document.getElementById('code').value=v}",code);setkey(A);A.click('#lkGo');W(3000)
    ok('Same 6-digit code cannot be used twice',not A.is_visible('#vault'))
    b.close()
 except Exception as e:

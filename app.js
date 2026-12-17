@@ -154,7 +154,7 @@ function showLock(){
   $('mpLbl').textContent=setup?'Master password':'Password';
   $('mp2Wrap').hidden=!setup;$('strWrap').hidden=!setup;$('setupNotes').hidden=!setup;$('lkGo').textContent=setup?'Create account':'Sign in';
   $('moreOpts').hidden=false;$('moreOpts').textContent=setup?'Other options':'Use my account from another device';$('setupAlt').hidden=true;
-  $('codeWrap').hidden=setup;$('keyWrap').hidden=setup;$('mpLbl').textContent=setup?'Plain text you can remember':'Plain text';
+  $('codeWrap').hidden=setup||!askCode;$('keyWrap').hidden=setup;$('mpLbl').textContent=setup?'Plain text you can remember':'Plain text';
   $('modeLink').textContent=setup?'Already have an account? Sign in':'Create a new account';
   $('legacyNote').hidden=setup||!legacyExists();
   syncUI();tfaUI();waitTick();
@@ -162,10 +162,10 @@ function showLock(){
 $('akeyFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   if(f.size>10000){$('lkErr').textContent="That isn't a key file.";return}
   const m=(await f.text()).toUpperCase().match(KEYRE);if(m){$('akey').value=m[0];$('lkErr').textContent='';toast('Key loaded')}else $('lkErr').textContent="No account key found in that file."};
-$('modeLink').onclick=()=>{mode=mode==='create'?'signin':'create';$('lkErr').textContent='';['mp','mp2','code'].forEach(i=>$(i).value='');$('sBar').style.width='0';$('sTxt').textContent='';showLock();$('acct').focus()};
+$('modeLink').onclick=()=>{askCode=false;mode=mode==='create'?'signin':'create';$('lkErr').textContent='';['mp','mp2','code'].forEach(i=>$(i).value='');$('sBar').style.width='0';$('sTxt').textContent='';showLock();$('acct').focus()};
 function lock(){
   if(vk&&acctSlot)pendingSlot=pendingRemote?acctSlot:pendingSlot;store={};meta=null;docs=[];keyDoc=null;noAcct();if(!accountsExist())mode='create';else mode='signin';
-  strict=false;tfaSecret=null;recShown=null;stage2=null;useRec=false;setRecMode();vk=null;token=null;savedKey=null;dec.clear();open.clear();details.clear();editId=null;armed=null;closeForm();
+  askCode=false;strict=false;tfaSecret=null;recShown=null;stage2=null;useRec=false;setRecMode();vk=null;token=null;savedKey=null;dec.clear();open.clear();details.clear();editId=null;armed=null;closeForm();
   ['acct','akey','cpKey','mp','mp2','fPw','fSite','fUser','fNote','q','mkKey','plain','tok','cpOld','cpNew','cpNew2','cpCode','wipeTxt','repo','repo1','code','tfaCode','tfaOffCode'].forEach(i=>$(i).value='');
   $('outPw').textContent='—';$('list').replaceChildren();keyNote();tab('vault');showLock();
 }
@@ -182,13 +182,14 @@ function bump(){if(!vk)return;clearTimeout(lockT);lockT=setTimeout(lock,LOCK_MS)
 // Leaving the app locks an open vault at once. On the sign-in screen (and while the new key is shown) you get 2 minutes,
 // so you can switch to your authenticator app or save the key and come back without losing what you typed.
 const GRACE=120000;let leftAt=0;
-const clearSignin=()=>{cancelKit();['acct','akey','mp','mp2','code'].forEach(i=>$(i).value='');$('lkErr').textContent=''};
+const clearSignin=()=>{cancelKit();askCode=false;$('codeWrap').hidden=true;['acct','akey','mp','mp2','code'].forEach(i=>$(i).value='');$('lkErr').textContent=''};
 const leave=()=>{if(vk&&$('kitOv').hidden){lock();return}leftAt=Date.now()};
 const back=()=>{if(leftAt&&Date.now()-leftAt>GRACE){cancelKit();if(vk)lock();else clearSignin()}leftAt=0};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)leave();else{back();if(clipT&&Date.now()>clipAt)clearClip()}});
 addEventListener('pageshow',e=>{if(e.persisted)back()});
 addEventListener('pagehide',leave);
 
+let askCode=false;   // the 6-digit box only appears once we know two-step login is on for this account
 const DUMMY=b64(new Uint8Array(16));
 $('lkForm').onsubmit=async e=>{
   e.preventDefault();$('lkErr').textContent='';
@@ -228,6 +229,8 @@ $('lkForm').onsubmit=async e=>{
       if(!k){if(!legacy)noteFail(slot);throw fail()}
       useAcct(slot,user);store=adopt||st;meta=store.vault;
       let rec=null;
+      if(totpOn()&&!code){store={};meta=null;noAcct();askCode=true;$('codeWrap').hidden=false;$('code').focus();
+        throw new Error('Two-step login is on. Type the 6-digit code from your authenticator app, then tap Sign in.')}
       if(totpOn()){rec=await verifySecond(k,code);if(!rec){store={};meta=null;noAcct();noteFail(slot);fail();throw new Error(code.trim()?'That 6-digit code did not work. If your authenticator app has more than one entry for this app, try the other one, and use the newest code.':'Type the 6-digit code from your authenticator app.')}}
       if(adopt){localStorage.setItem(PREV,JSON.stringify(st));pendingRemote=null;pendingSlot=null;paused=false}
       if(legacy){   // first sign-in after the accounts update: move the old single vault into this account
