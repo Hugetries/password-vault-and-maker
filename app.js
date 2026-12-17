@@ -213,7 +213,7 @@ $('lkForm').onsubmit=async e=>{
       if(!k){if(!legacy)noteFail(slot);throw fail()}
       useAcct(slot,user);store=adopt||st;meta=store.vault;
       let rec=null;
-      if(totpOn()){rec=await verifySecond(k,code);if(!rec){store={};meta=null;noAcct();noteFail(slot);throw fail()}}
+      if(totpOn()){rec=await verifySecond(k,code);if(!rec){store={};meta=null;noAcct();noteFail(slot);fail();throw new Error(code.trim()?'That 6-digit code did not work. If your authenticator app has more than one entry for this app, try the other one, and use the newest code.':'Type the 6-digit code from your authenticator app.')}}
       if(adopt){localStorage.setItem(PREV,JSON.stringify(st));pendingRemote=null;pendingSlot=null;paused=false}
       if(legacy){   // first sign-in after the accounts update: move the old single vault into this account
         localStorage.setItem(STORE,JSON.stringify(store));

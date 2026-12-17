@@ -45,11 +45,11 @@ with sync_playwright() as p:
   ok('Sign-in screen asks for password and code together',A.is_visible('#mp') and A.is_visible('#code') and not A.is_visible('#vault') and A.inner_text('#lkTitle')=='Sign in')
   ok('Sign-in screen does not mention GitHub, vault or two-step',all(w not in A.inner_text('#lockScr').lower() for w in ('github','two-step','master','backup','authenticator')),A.inner_text('#lockScr'))
   A.screenshot(path='t_code.png')
-  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');setkey(A);A.click('#lkGo');W(400);ok('Code is required (generic message)',not A.is_visible('#vault') and A.inner_text('#lkErr').startswith('Sign-in failed'))
+  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');setkey(A);A.click('#lkGo');W(400);ok('Code is required',not A.is_visible('#vault') and 'code' in A.inner_text('#lkErr'))
   A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code','123456');setkey(A);A.click('#lkGo');W(3000);e1=A.inner_text('#lkErr')
-  ok('Wrong code refused',not A.is_visible('#vault') and e1.startswith('Sign-in failed'),e1)
+  ok('Wrong code refused',not A.is_visible('#vault') and 'code did not work' in e1,e1)
   A.fill('#acct','andrew');A.fill('#mp','wrong password here!');A.fill('#code',fresh(totp));setkey(A);A.click('#lkGo');W(3000);e2=A.inner_text('#lkErr')
-  ok('Wrong password gives the same message as a wrong code',e2.startswith('Sign-in failed') and 'password' not in e2.lower() and 'code' not in e2.lower(),e2)
+  ok('Wrong password gives a generic message (no hint which part)',e2.startswith('Sign-in failed') and 'password' not in e2.lower() and 'code' not in e2.lower(),e2)
   A.evaluate("localStorage.removeItem('pwvault-fail-v1')")
   A.fill('#acct','andrew');A.fill('#mp','mango river laptop');A.fill('#code',fresh(totp));setkey(A);A.click('#lkGo');W(3000);ok('Right password + code unlocks',A.is_visible('#vault'))
   # recovery code
@@ -66,7 +66,7 @@ with sync_playwright() as p:
   # sync to B, B must also ask for code
   A.click('#t-sync');A.fill('#tok',TOK);A.click('#ghConnect');W(2000)
   B=dev({'width':390,'height':844},'dark');B.click('#moreOpts');B.click('#ghFirst');B.fill('#tok1',TOK);B.fill('#acct','andrew');B.click('#tok1Go');W(1500)
-  B.fill('#acct','andrew');B.fill('#mp','mango river laptop');setkey(B);B.click('#lkGo');W(400);ok('Synced device also needs the code',B.is_visible('#code') and not B.is_visible('#vault') and B.inner_text('#lkErr').startswith('Sign-in failed'))
+  B.fill('#acct','andrew');B.fill('#mp','mango river laptop');setkey(B);B.click('#lkGo');W(400);ok('Synced device also needs the code',B.is_visible('#code') and not B.is_visible('#vault') and 'code' in B.inner_text('#lkErr'))
   B.screenshot(path='t_code_mobile.png')
   B.fill('#code',fresh(totp));B.click('#lkGo');W(3000);ok('Synced device unlocks with code',B.is_visible('#vault'))
   # attacker removes 2FA via the repository without proof
