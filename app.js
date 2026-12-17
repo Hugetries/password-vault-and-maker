@@ -156,7 +156,7 @@ function showLock(){
   $('codeWrap').hidden=setup;$('keyWrap').hidden=setup;$('mpLbl').textContent=setup?'Plain text you can remember':'Plain text';
   $('modeLink').textContent=setup?'Already have an account? Sign in':'Create a new account';
   $('legacyNote').hidden=setup||!legacyExists();
-  syncUI();tfaUI();
+  syncUI();tfaUI();waitTick();
 }
 $('akeyFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   if(f.size>10000){$('lkErr').textContent="That isn't a key file.";return}
@@ -169,6 +169,12 @@ function lock(){
   $('outPw').textContent='—';$('list').replaceChildren();keyNote();tab('vault');showLock();
 }
 $('lockBtn').onclick=lock;
+let waitT=null;
+function waitTick(){   // live countdown: the Sign in button is paused until the wait ends, then everything clears by itself
+  clearTimeout(waitT);const left=Math.ceil((readJ(FAIL,{until:0}).until-Date.now())/1000),b=$('lkGo');
+  if(left>0&&mode!=='create'){b.disabled=true;b.textContent=`Wait ${left}s`;$('lkWait').hidden=false;$('lkWait').textContent=`Too many tries. You can sign in again in ${left} second${left>1?'s':''}.`;waitT=setTimeout(waitTick,1000)}
+  else{$('lkWait').hidden=true;if(b.textContent.startsWith('Wait')){b.disabled=false;b.textContent=mode==='create'?'Create account':'Sign in'}}
+}
 async function finishUnlock(){localStorage.removeItem(FAIL);if(!strict)await migrate();if(await kickedHere()){goKicked();return}await noteSignIn();await decryptAll();loadKey();showVault();bump();await loadToken()}
 function bump(){if(!vk)return;clearTimeout(lockT);lockT=setTimeout(lock,LOCK_MS)}
 ['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump,{passive:true}));
@@ -183,9 +189,9 @@ $('lkForm').onsubmit=async e=>{
   if(!user){$('lkErr').textContent='Type your username';return}
   if(!pw){$('lkErr').textContent=create?'Type a master password':'Type your password';return}
   const fl=readJ(FAIL,{n:0,until:0});
-  if(!create&&Date.now()<fl.until){$('lkErr').textContent=`Too many attempts. Try again in ${Math.ceil((fl.until-Date.now())/1000)} seconds.`;return}
-  const fail=()=>{fl.n++;if(fl.n>=3)fl.until=Date.now()+Math.min(300000,5000*2**(fl.n-3));localStorage.setItem(FAIL,JSON.stringify(fl));
-    return new Error(fl.n>=3?`Sign-in failed. Try again in ${Math.ceil((fl.until-Date.now())/1000)} seconds.`:'Sign-in failed. Check your details and try again.')};
+  if(!create&&Date.now()<fl.until){waitTick();return}
+  const fail=()=>{fl.n++;if(fl.n>=5)fl.until=Date.now()+Math.min(30000,10000*(fl.n-4));localStorage.setItem(FAIL,JSON.stringify(fl));setTimeout(waitTick,50);   // 5 free tries, then 10s/20s/30s max
+    return new Error('Sign-in failed. Check your details and try again.')};
   $('lkGo').disabled=true;const was=$('lkGo').textContent;$('lkGo').textContent=create?'Creating…':'Signing in…';
   try{
     const slot=await slotOf(user);

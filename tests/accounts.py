@@ -51,8 +51,8 @@ with sync_playwright() as p:
   ok('Unknown username takes about as long as a wrong password',t1>0.4*t2,(round(t1,2),round(t2,2)))
   signin('sister','mango river laptop');ok("One account's password does not open another account",not A.is_visible('#vault'));clear_fail()
   # slow-down counts across usernames
-  for u in ('a1x','b2y','c3z'):signin(u,'guess guess guess')
-  ok('Guessing many usernames still triggers the slow-down','Try again in' in A.inner_text('#lkErr'),A.inner_text('#lkErr'))
+  for u in ('a1x','b2y','c3z','d4w','e5v'):signin(u,'guess guess guess')
+  A.wait_for_timeout(300);ok('Guessing many usernames still triggers the slow-down',A.is_visible('#lkWait'),A.inner_text('#lkWait'))
   clear_fail()
   # the username is part of the encryption: a copy under another name does not open with the right password
   A.evaluate("""(()=>{const ks=Object.keys(localStorage).filter(k=>/^pwv2:.+:store$/.test(k));window.__k=ks})()""")

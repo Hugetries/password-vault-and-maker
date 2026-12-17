@@ -77,9 +77,10 @@ with sync_playwright() as p:
   A.screenshot(path='d_vault.png')
   # throttle
   A.click('#lockBtn');W(200)
-  for i in range(3):A.fill('#acct','andrew');A.fill('#mp','wrong guess number '+str(i));setkey(A);A.click('#lkGo');W(2200)
-  ok('3 wrong tries -> wait',('Try again in' in A.inner_text('#lkErr')),A.inner_text('#lkErr'))
-  A.fill('#acct','andrew');A.fill('#mp','mango river laptop');setkey(A);A.click('#lkGo');W(500);ok('Correct pw blocked during wait','Too many attempts' in A.inner_text('#lkErr'),A.inner_text('#lkErr'))
+  for i in range(5):A.fill('#acct','andrew');A.fill('#mp','wrong guess number '+str(i));setkey(A);A.click('#lkGo');W(2200)
+  ok('5 wrong tries -> short wait with countdown',A.is_visible('#lkWait') and 'again in' in A.inner_text('#lkWait') and A.is_disabled('#lkGo'),A.inner_text('#lkWait'))
+  ok('Sign in button paused during wait',A.inner_text('#lkGo').startswith('Wait'),A.inner_text('#lkGo'))
+  A.evaluate("localStorage.setItem('pwvault-fail-v1',JSON.stringify({n:5,until:Date.now()+1500}))");W(2600);ok('Wait ends by itself (max 10s after 5 tries)',not A.is_visible('#lkWait') and not A.is_disabled('#lkGo') and A.inner_text('#lkGo')=='Sign in',A.inner_text('#lkGo'))
   A.evaluate("localStorage.removeItem('pwvault-fail-v1')")
   A.fill('#acct','andrew');A.fill('#mp','mango river laptop');setkey(A);A.click('#lkGo');W(3000);ok('Unlock after wait',A.is_visible('#vault'))
   # change master password on A, B follows
