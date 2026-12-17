@@ -194,7 +194,7 @@ $('lkForm').onsubmit=async e=>{
   const fail=()=>{const now=Date.now();if(now-(fl.t||0)>15*60000)fl.lvl=0;fl.t=now;fl.n=(fl.n||0)+1;
     if(fl.n>=5){fl.lvl=(fl.lvl||0)+1;fl.until=now+Math.min(30000,10000*fl.lvl);fl.n=0}   // every 5 wrong tries: a wait (10s, 20s, max 30s), then 5 fresh tries
     localStorage.setItem(FAIL,JSON.stringify(fl));setTimeout(waitTick,50);
-    return new Error('Sign-in failed. Check your details and try again.')};
+    return new Error('Sign-in failed. Check your details and try again. First time on this device? Tap "Use my account from another device" below to bring your account here.')};
   $('lkGo').disabled=true;const was=$('lkGo').textContent;$('lkGo').textContent=create?'Creating…':'Signing in…';
   try{
     const slot=await slotOf(user);
