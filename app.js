@@ -56,7 +56,7 @@ function pick(bytes,L){const all=SETS.join('');let i=0;
 function genPw(L=20){for(;;){const r=pick(rnd(512),L);if(r)return r}}
 const ICON={copy:'<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',eyeoff:'<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',key:'<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3M15 8l2 2"/>',edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>',trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'};
 const svg=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
-let toastT;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),1800)}
+let toastT;function toast(t,ms=1800,kind=''){const e=$('toast');e.textContent=t;e.className='toast on '+kind;clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),ms)}
 let clipT=null,clipAt=0;
 function clearClip(){clearTimeout(clipT);if(clipT){clipT=null;try{navigator.clipboard.writeText('').catch(()=>{})}catch(e){}}}
 async function copy(text,what){
@@ -99,7 +99,7 @@ addEventListener('popstate',()=>{
 });
 function tab(t,fromBack){
   if(vk&&!fromBack){if(t==='sync')navPush('sync');else navPop('sync')}if(!vk)t='vault';['vault','sync'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k===t);$('v-'+k).hidden=k!==t})}
-$('t-vault').onclick=()=>tab('vault');$('t-sync').onclick=()=>tab('sync');
+$('t-vault').onclick=()=>tab('vault');$('t-sync').onclick=()=>tab('sync');$('syncBanner').onclick=()=>tab('sync');
 
 // ---------- validation of anything loaded from storage, backups or GitHub ----------
 const MAXB=5*1024*1024,B64=/^[A-Za-z0-9_-]+$/,IDRE=/^(vault|mkkey|totp|[edx]-[A-Za-z0-9_-]{1,40})$/;
@@ -375,7 +375,7 @@ $('copyKey').onclick=()=>{const k=$('mkKey').value.trim();if(k)copy(k,'Key')};
 
 
 // ---------- GitHub sync (private repository) ----------
-let pendingRemote=null,pendingSlot=null,paused=false,token=null,syncing=false,again=false,syncQ,lastOk=0,syncState={s:'off',t:'Not connected'};
+let manualSync=false,syncWasBad=false,pendingRemote=null,pendingSlot=null,paused=false,token=null,syncing=false,again=false,syncQ,lastOk=0,syncState={s:'off',t:'Not connected'};
 const RFILE='vault.json',DEFREPO='vault-data';
 const cfg=()=>readJ(SYNC,{});const setCfg=c=>localStorage.setItem(SYNC,JSON.stringify(c));
 const syncOn=()=>{const c=cfg();return !!(c.tok&&c.repo)};
@@ -424,7 +424,7 @@ function merge(a,b){
   return out;
 }
 const live=s=>Object.entries(s).some(([id,d])=>id!=='vault'&&!d.del);
-function setSync(s,t){syncState={s,t};syncUI()}
+function setSync(s,t,why){syncState={s,t,why};syncUI()}
 function syncUI(){
   const on=syncOn(),c=cfg();
   $('syncPill').hidden=!on;$('syncPill').className='pill '+({ok:'ok',busy:'busy',bad:'bad'}[syncState.s]||'');$('syncTxt').textContent=syncState.t;
@@ -434,12 +434,13 @@ function syncUI(){
   $('lastSync').textContent=on&&lastOk?'Synced '+new Date(lastOk).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'';
   const og=c.oldGist||c.gist;$('oldGist').hidden=!og;if(og){$('oldGistLink').href='https://gist.github.com/'+encodeURIComponent(og)}
   $('secCard').hidden=!vk;$('cpCodeWrap').hidden=!totpOn();
+  const bad=on&&!!vk&&syncState.s==='bad';$('syncBanner').hidden=!bad;if(bad)$('syncBannerTxt').textContent=`Sync isn't working: ${syncState.why||syncState.t}`;
 }
 function queueSync(ms=1500){if(!token)return;clearTimeout(syncQ);syncQ=setTimeout(sync,ms)}
 async function sync(){
   if(!token||!vk||paused)return;
   if(syncing){again=true;return}
-  syncing=true;setSync('busy','Syncing…');
+  syncing=true;setSync('busy','Syncing…');let gotN=0,sentN=0;const manual=manualSync;manualSync=false;
   const repo=cfg().repo;
   try{
     await checkPrivate(repo,token);
@@ -462,6 +463,8 @@ async function sync(){
         if(!(await verifyDoc(id,merged[id]))){rejected++;if(store[id])merged[id]=store[id];else delete merged[id]}
       }
       if(rejected)setTimeout(()=>toast(`Ignored ${rejected} record${rejected>1?'s':''} from GitHub that failed the integrity check`),600);
+      const diff=(a,b)=>Object.keys({...a,...b}).filter(k=>k!=='vault'&&JSON.stringify(a[k])!==JSON.stringify(b[k])).length;
+      gotN=diff(merged,store);sentN=rs?diff(merged,rs):Object.keys(merged).length-1;
       if(JSON.stringify(merged)!==JSON.stringify(store)){store=merged;save(true)}
       if(await kickedHere()){goKicked();return}
       if(rs&&JSON.stringify(merged)===JSON.stringify(rs))break;
@@ -469,10 +472,17 @@ async function sync(){
       catch(e){if(!e.conflict||attempt>=2)throw e}
     }
     lastOk=Date.now();setSync('ok','Synced');if(!$('v-sync').hidden)devicesUI();
+    if(syncWasBad)toast('✓ Sync is working again',3000,'good');
+    else if(gotN)toast(`✓ Synced · ${gotN} update${gotN>1?'s':''} from your other device`,3000,'good');
+    else if(manual)toast(sentN?`✓ Synced · ${sentN} change${sentN>1?'s':''} sent to GitHub`:'✓ Synced · everything is up to date',3000,'good');
+    syncWasBad=false;
   }catch(e){
     if(e.pub){paused=true}
-    setSync('bad',e.auth?'Token expired':e.pub?'Repository is public':e.perm?'No access to repository':(navigator.onLine===false||e instanceof TypeError)?'Offline':'Sync problem');
-    if(e.message&&!(e instanceof TypeError))toast(e.message);
+    const off=navigator.onLine===false||e instanceof TypeError;
+    const why=e.auth?'GitHub did not accept the token (it may have expired). Paste a new token in Sync & security.':e.pub?'The vault-data repository is public. Make it private on GitHub.':e.perm?'The token cannot write to vault-data. Give it Contents: Read and write.':off?'No internet connection. It will try again when you are back online.':(e.message||'Something went wrong.');
+    setSync('bad',e.auth?'Token expired':e.pub?'Repository is public':e.perm?'No access to repository':off?'Offline':'Sync problem',why);
+    if(manual||!syncWasBad)toast('⚠ Sync failed: '+why,6000,'bad');   // tell once when it breaks, and every time you tap Sync now
+    syncWasBad=true;
   }finally{syncing=false;if(again){again=false;queueSync(500)}}
 }
 setInterval(()=>{if(token&&vk&&!document.hidden)sync()},60000);
@@ -492,7 +502,7 @@ $('ghConnect').onclick=async()=>{
   }catch(e){setSync('bad',e.auth?'Token not accepted':e.message||'Could not reach GitHub');toast(e.auth?'GitHub did not accept that token':e.message||'Could not reach GitHub. Check your connection.')}
   finally{$('ghConnect').disabled=false;syncUI()}
 };
-$('syncNow').onclick=()=>{paused=false;sync()};
+$('syncNow').onclick=()=>{paused=false;manualSync=true;sync()};
 $('oldGistDone').onclick=()=>{const c=cfg();delete c.oldGist;delete c.gist;setCfg(c);syncUI()};
 let offArm=false;
 $('ghOff').onclick=()=>{
@@ -757,3 +767,4 @@ if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWo
 
 keyNote();refresh();
 }
+

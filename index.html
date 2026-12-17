@@ -174,6 +174,7 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
       <span class="in"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" placeholder="Search sites or usernames" autocomplete="off" type="search"></span>
       <button class="btn yel" id="addBtn"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add password</button>
     </div>
+    <button class="syncBanner" id="syncBanner" type="button" hidden><b>⚠</b><span id="syncBannerTxt"></span><u>Fix</u></button>
     <div class="meta"><span id="count"></span><span id="lastSync"></span></div>
     <div class="list" id="list"></div>
   </section>
@@ -454,6 +455,11 @@ input[type=checkbox]{accent-color:var(--y)!important}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes up{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
 @keyframes ring{0%{opacity:.9;transform:scale(.92)}100%{opacity:0;transform:scale(1.18)}}
+
+.syncBanner{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 12px;padding:11px 14px;border-radius:12px;border:1px solid rgba(255,107,107,.45);background:rgba(255,107,107,.10);color:var(--ink);font:inherit;font-size:13.5px;text-align:left;cursor:pointer}
+.syncBanner b{color:var(--bad);font-size:16px}.syncBanner span{flex:1}.syncBanner u{color:var(--bad);font-weight:700;text-decoration:none}
+.toast.good::before{background:var(--good)!important;box-shadow:0 0 10px var(--good)!important}
+.toast.bad{border-color:rgba(255,107,107,.5)!important}.toast.bad::before{background:var(--bad)!important;box-shadow:0 0 10px var(--bad)!important}
 </style>
 <script src="vendor/qrcode.js"></script>
 <script src="app.js"></script>
