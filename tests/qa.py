@@ -76,11 +76,13 @@ with sync_playwright() as p:
   A.fill('#acct','andrew');A.fill('#mp','mango river laptop');setkey(A);A.click('#lkGo');W(3000);waitText(A,'#syncTxt','Synced');ok('Sync resumes after unlock',A.inner_text('#syncTxt')=='Synced',A.inner_text('#syncTxt'))
   A.screenshot(path='d_vault.png')
   # throttle
+  B.click('#t-vault')   # keep B active (auto-lock after 5 min idle)
   A.click('#lockBtn');W(200)
   for i in range(5):A.fill('#acct','andrew');A.fill('#mp','wrong guess number '+str(i));setkey(A);A.click('#lkGo');W(2200)
   ok('5 wrong tries -> short wait with countdown',A.is_visible('#lkWait') and 'again in' in A.inner_text('#lkWait') and A.is_disabled('#lkGo'),A.inner_text('#lkWait'))
   ok('Sign in button paused during wait',A.inner_text('#lkGo').startswith('Wait'),A.inner_text('#lkGo'))
-  A.evaluate("localStorage.setItem('pwvault-fail-v1',JSON.stringify({n:5,until:Date.now()+1500}))");W(2600);ok('Wait ends by itself (max 10s after 5 tries)',not A.is_visible('#lkWait') and not A.is_disabled('#lkGo') and A.inner_text('#lkGo')=='Sign in',A.inner_text('#lkGo'))
+  A.evaluate("localStorage.setItem('pwvault-fail-v1',JSON.stringify({n:0,lvl:1,t:Date.now(),until:Date.now()+1500}))");W(2600);ok('Wait ends by itself (max 10s after 5 tries)',not A.is_visible('#lkWait') and not A.is_disabled('#lkGo') and A.inner_text('#lkGo')=='Sign in',A.inner_text('#lkGo'))
+  A.fill('#acct','andrew');A.fill('#mp','wrong after wait');setkey(A);A.click('#lkGo');W(2500);ok('After the wait you get fresh tries (one wrong try does not lock again)',not A.is_visible('#lkWait') and not A.is_disabled('#lkGo'),A.inner_text('#lkGo'))
   A.evaluate("localStorage.removeItem('pwvault-fail-v1')")
   A.fill('#acct','andrew');A.fill('#mp','mango river laptop');setkey(A);A.click('#lkGo');W(3000);ok('Unlock after wait',A.is_visible('#vault'))
   # change master password on A, B follows
@@ -93,7 +95,8 @@ with sync_playwright() as p:
   A.click('#lockBtn');A.fill('#acct','andrew');A.fill('#mp','mango river laptop');setkey(A);A.click('#lkGo');W(2500);ok('Old master no longer works','Sign-in failed' in A.inner_text('#lkErr'))
   A.evaluate("localStorage.removeItem('pwvault-fail-v1')")
   A.fill('#acct','andrew');A.fill('#mp','purple ocean bicycle 42');setkey(A);A.click('#lkGo');W(3000);ok('New master works',A.is_visible('#vault'))
-  W(1500);B.click('#t-sync');B.click('#syncNow');W(2000)
+  W(1500)
+  if B.is_visible('#vault'):B.click('#t-sync');B.click('#syncNow');W(2000)   # B may already have noticed by itself
   ok('B told about change, locked',B.is_visible('#lockScr') and 'changed' in B.inner_text('#lkErr'),B.inner_text('#lkErr'))
   B.fill('#acct','andrew');B.fill('#mp','purple ocean bicycle 42');setkey(B);B.click('#lkGo');W(3500);ok('B unlocks with new pw, 2 entries',B.inner_text('#count')=='2 saved',B.inner_text('#count'))
   waitText(B,'#syncTxt','Synced');ok('B sync still on',B.inner_text('#syncTxt')=='Synced',B.inner_text('#syncTxt'))
