@@ -243,6 +243,14 @@ label.f small{font-weight:500;color:var(--mut);font-size:13px}
       <label class="f">Your key<span class="in"><input id="mkKey" type="password" autocomplete="off" spellcheck="false" readonly placeholder="No key yet"><button type="button" id="mkKeyShow">Show</button></span></label>
       <div class="keyst" id="keyNote"></div>
       <div class="row2"><button class="btn pri" id="newKey" type="button">Generate new key</button><button class="btn" id="copyKey" type="button">Copy key</button></div>
+      <h3 class="ksub">More keys</h3>
+      <p>Keep separate keys, like <b style="color:var(--ink)">Work</b> or <b style="color:var(--ink)">Personal</b>, and pick one when you make a password. Keys sync with your vault. To use a key somewhere else, download it and add it there.</p>
+      <div id="keyList" class="klist"></div><p class="note" id="keyListNone">No extra keys yet.</p>
+      <label class="f">Key name<span class="in"><input id="kName" maxlength="40" autocomplete="off" placeholder="e.g. Work"></span></label>
+      <label class="f">Key you already have (optional)<span class="in"><input id="kVal" autocomplete="off" spellcheck="false" autocapitalize="characters" class="mono" placeholder="Paste a key, or leave empty for a new one"></span></label>
+      <input type="file" id="kFile" accept=".txt,text/plain" hidden>
+      <div class="err" id="kErr" role="alert"></div>
+      <div class="row2"><button class="btn pri" id="kNew" type="button">Make new key</button><button class="btn" id="kAdd" type="button">Add a key I already have</button><button class="btn" id="kFileBtn" type="button">Load key file</button></div>
     </section>
     <section class="card syc" id="tfaCard">
       <h2>Two-step login</h2>
@@ -342,7 +350,12 @@ input[type=range]{width:100%;accent-color:var(--ink);height:36px}
       <h3><svg class="i" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3M15 8l2 2"/></svg>Or make it from your key</h3>
       <small>An easy plain text plus your saved key always makes the same strong password, so you can make it again on any device.</small>
       <div class="mkrow"><span class="in"><input id="plain" autocomplete="off" spellcheck="false" placeholder="e.g. gmail andrew"></span><button class="btn" type="button" id="suggest">Site + username</button></div>
-      <label class="f">Length: <span id="lenV">20</span><input id="len" type="range" min="12" max="40" value="20"></label>
+      <div class="mkopts">
+        <label class="f">Key<span class="in"><select id="mkKeySel"></select></span></label>
+        <label class="f">Method<span class="in"><select id="mkAlg"><option value="pbkdf2">Standard (PBKDF2-SHA256)</option><option value="pbkdf512">PBKDF2-SHA512</option><option value="hmac256">HMAC-SHA256</option><option value="hmac512">HMAC-SHA512</option><option value="aes">AES-256</option></select></span></label>
+        <label class="f">Style<span class="in"><select id="mkStyle"><option value="all">Letters, numbers, symbols</option><option value="alnum">Letters and numbers</option><option value="pin">Numbers only (PIN)</option><option value="words">Words</option></select></span></label>
+      </div>
+      <label class="f">Length: <span id="lenV">20</span> <span id="lenU">characters</span><input id="len" type="range" min="12" max="40" value="20"></label>
       <div class="mkout"><span class="mono" id="outPw">—</span><small id="mkUsed"></small></div>
       <div class="keyst" id="mkNoKey" hidden>No key yet. Create one in <b>Sync &amp; security → Make-password key</b>.</div>
     </div>
@@ -460,6 +473,12 @@ input[type=checkbox]{accent-color:var(--y)!important}
 .syncBanner b{color:var(--bad);font-size:16px}.syncBanner span{flex:1}.syncBanner u{color:var(--bad);font-weight:700;text-decoration:none}
 .toast.good::before{background:var(--good)!important;box-shadow:0 0 10px var(--good)!important}
 .toast.bad{border-color:rgba(255,107,107,.5)!important}.toast.bad::before{background:var(--bad)!important;box-shadow:0 0 10px var(--bad)!important}
+
+.mkopts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}@media(max-width:600px){.mkopts{grid-template-columns:1fr}}
+.mkopts select,#mkKeySel{width:100%;background:transparent;color:var(--ink);border:0;font:inherit;padding:10px 4px}.mkopts option{background:var(--card)}
+.ksub{margin:18px 0 4px;font-size:15px}.klist{display:grid;gap:8px;margin:8px 0}
+.krow{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}.krow .mono{font-size:12.5px;word-break:break-all;color:var(--mut)}
+.kbtns{display:flex;flex-wrap:wrap;gap:6px}.btn.sm{padding:6px 10px;font-size:12.5px;min-height:0}.btn.dg{color:var(--bad)}
 </style>
 <script src="vendor/qrcode.js"></script>
 <script src="app.js"></script>

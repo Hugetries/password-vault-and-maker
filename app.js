@@ -53,6 +53,31 @@ const SETS=['abcdefghijkmnpqrstuvwxyz','ABCDEFGHJKLMNPQRSTUVWXYZ','23456789','!@
 function pick(bytes,L){const all=SETS.join('');let i=0;
   while(i<bytes.length){let o='';while(o.length<L&&i<bytes.length){const x=bytes[i++];if(x<256-256%all.length)o+=all[x%all.length]}
     if(o.length===L&&SETS.every(c=>[...o].some(ch=>c.includes(ch))))return o}return null}
+const STYLES={all:SETS,alnum:SETS.slice(0,3),pin:['0123456789']};
+function pickFrom(bytes,L,sets){const all=sets.join('');let i=0;
+  while(i<bytes.length){let o='';while(o.length<L&&i<bytes.length){const x=bytes[i++];if(x<256-256%all.length)o+=all[x%all.length]}
+    if(o.length===L&&sets.every(c=>[...o].some(ch=>c.includes(ch))))return o}return null}
+const WORDS='able acid aged also area army away baby back ball band bank base bath bear beat bell belt best bird blue boat body bone book boot born both bowl brave bread brick bring brown build burn bush busy cake calm camp card care cart cash cast cave chair chalk chess chip city clay clean clock cloud coal coast coat code coin cold comb cook cool copy corn cost crab crew crop crow cube cup curl cute dark dawn deep deer desk dial dice dish dock door dove draw dream dress drop drum duck dust each early earth east easy edge eight empty even fact fair farm fast feet fern fill film find fire fish five flag flat flute foam fog fold food foot fork fox free frog fruit fuel full game gate gift glad glass glow goal gold good grape grass green grid gulf hair half hand happy harp hawk heat herb hill home honey hook horn horse hour huge idea inch iron island jade jam jazz jelly jump kale keep kind king kite knee lake lamp land last leaf lemon light lily lime lion list loaf long loud lucky lunar magic mango map maple march mask meal melon mild milk mint moon moss mouse music nail navy neat nest night noble north oak ocean olive open orbit owl paint palm paper park peach pearl pen pepper piano pilot pink pine plum pond pool quiet rain red reef rice ring river road rock roof rose ruby sail salt sand seed shell ship silk silver sky snow soap sock soft solar song spoon star stone storm sugar sun swan table tea tent tiger toast tree tulip wave wind wolf wood yard'.split(' ');
+async function expand(alg,key,plain){   // 512 bytes from plain text + key, different for each method
+  const tk=te.encode(key),tp=te.encode(plain);
+  if(alg==='pbkdf2'){const k=await crypto.subtle.importKey('raw',tp,'PBKDF2',false,['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:te.encode('mkpw-v1|'+key),iterations:200000},k,4096))}
+  if(alg==='pbkdf512'){const k=await crypto.subtle.importKey('raw',tp,'PBKDF2',false,['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-512',salt:te.encode('mkpw-v2|sha512|'+key),iterations:600000},k,4096))}
+  if(alg==='hmac256'||alg==='hmac512'){const h=alg==='hmac256'?'SHA-256':'SHA-512',n=alg==='hmac256'?16:8;
+    const k=await crypto.subtle.importKey('raw',tk,{name:'HMAC',hash:h},false,['sign']);const out=[];
+    for(let i=0;i<n;i++)out.push(new Uint8Array(await crypto.subtle.sign('HMAC',k,te.encode('mkpw-v2|'+alg+'|'+i+'|'+plain))));
+    const r=new Uint8Array(512);let o=0;for(const b of out){r.set(b,o);o+=b.length}return r}
+  if(alg==='aes'){const kb=await crypto.subtle.digest('SHA-256',te.encode('mkpw-v2|aes|'+key));
+    const k=await crypto.subtle.importKey('raw',kb,'AES-CTR',false,['encrypt']);
+    const ctr=new Uint8Array(await crypto.subtle.digest('SHA-256',te.encode('mkpw-v2|aes-iv|'+plain))).slice(0,16);ctr.fill(0,12);
+    return new Uint8Array(await crypto.subtle.encrypt({name:'AES-CTR',counter:ctr,length:32},k,new Uint8Array(512)))}
+  throw new Error('method')}
+function shape(bytes,style,L){
+  if(style==='words'){const w=[];for(let i=0;i<L;i++)w.push(WORDS[bytes[i]]);w[0]=w[0][0].toUpperCase()+w[0].slice(1);
+    return w.join('-')+'-'+(bytes[L]%90+10)}
+  return pickFrom(bytes,L,STYLES[style]||SETS)}
+const LENS={all:[12,40,20],alnum:[12,40,20],pin:[4,12,6],words:[3,8,4]};
 function genPw(L=20){for(;;){const r=pick(rnd(512),L);if(r)return r}}
 const ICON={copy:'<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',eyeoff:'<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',key:'<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3M15 8l2 2"/>',edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>',trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'};
 const svg=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
@@ -102,7 +127,7 @@ function tab(t,fromBack){
 $('t-vault').onclick=()=>tab('vault');$('t-sync').onclick=()=>tab('sync');$('syncBanner').onclick=()=>tab('sync');
 
 // ---------- validation of anything loaded from storage, backups or GitHub ----------
-const MAXB=5*1024*1024,B64=/^[A-Za-z0-9_-]+$/,IDRE=/^(vault|mkkey|totp|[edx]-[A-Za-z0-9_-]{1,40})$/;
+const MAXB=5*1024*1024,B64=/^[A-Za-z0-9_-]+$/,IDRE=/^(vault|mkkey|totp|[edxk]-[A-Za-z0-9_-]{1,40})$/;
 const s64=(v,max)=>typeof v==='string'&&v.length>0&&v.length<=max&&B64.test(v);
 const num=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
 function cleanT(t){const lim=Date.now()+300000;return num(t)?Math.min(t,lim):0}
@@ -123,7 +148,7 @@ function sanitize(src){
     if(d.del===true){const o={del:true,t:cleanT(d.t)};if(s64(d.m,400))o.m=d.m;out[id]=o;continue}
     if(id==='totp'){if(s64(d.m,4000))out[id]={m:d.m,t:cleanT(d.t)};continue}
     if(id==='mkkey'){if(s64(d.m,400))out[id]={m:d.m,t:cleanT(d.t)};continue}
-    if(/^[dx]-/.test(id)){if(s64(d.m,20000))out[id]={m:d.m,t:cleanT(d.t)};continue}
+    if(/^[dxk]-/.test(id)){if(s64(d.m,20000))out[id]={m:d.m,t:cleanT(d.t)};continue}
     if(s64(d.p,8000)&&s64(d.m,20000))out[id]={p:d.p,m:d.m,t:cleanT(d.t)};
   }
   return Object.assign({},out);
@@ -306,7 +331,8 @@ function render(){
     acts.append(del);it.append(acts);
     if(open.has(r.id)){const p=el('div','reveal mono','…');it.append(p);plainOf(r.id).then(t=>p.textContent=t).catch(()=>p.textContent='Could not decrypt')}
     if(r.note)it.append(el('div','note',r.note));
-    if(details.has(r.id)&&r.k){const dt=el('div','det');if(r.mk)dt.append(el('b','','Made from plain text'),el('div','mono',r.mk.plain+'  ·  '+r.mk.len+' characters'));dt.append(el('b','','Encrypted password'),el('div','mono','enc1.'+r.raw.p),el('b','','Its own key (locked by your master password)'),el('div','mono','key1.'+r.k));it.append(dt)}
+    if(details.has(r.id)&&r.k){const dt=el('div','det');if(r.mk){const kn=(keys.find(k=>k.id===(r.mk.key||'mkkey'))||{name:'(deleted key)'}).name,an=({pbkdf2:'Standard',pbkdf512:'PBKDF2-SHA512',hmac256:'HMAC-SHA256',hmac512:'HMAC-SHA512',aes:'AES-256'})[r.mk.alg||'pbkdf2'];
+      dt.append(el('b','','Made from plain text'),el('div','mono',`${r.mk.plain}  ·  ${r.mk.len} ${r.mk.style==='words'?'words':r.mk.style==='pin'?'digits':'characters'}  ·  key: ${kn}  ·  ${an}`))}dt.append(el('b','','Encrypted password'),el('div','mono','enc1.'+r.raw.p),el('b','','Its own key (locked by your master password)'),el('div','mono','key1.'+r.k));it.append(dt)}
     list.append(it);
   }
 }
@@ -317,9 +343,10 @@ function openForm(id){navPush('form');
   editId=id;$('ov').hidden=false;$('fErr').textContent='';$('fPw').type='password';$('fPwShow').textContent='Show';
   made=null;$('plain').value='';$('mkUsed').textContent='';$('outPw').textContent='—';
   if(id){const d=dec.get(id);$('fTitle').textContent='Edit password';$('fSite').value=d.site;$('fUser').value=d.user||'';$('fNote').value=d.note||'';$('fPw').value='';plainOf(id).then(t=>{if(editId===id)$('fPw').value=t});
-    if(d.mk){$('plain').value=d.mk.plain;$('len').value=d.mk.len;$('lenV').textContent=d.mk.len;made={...d.mk,pw:null};remake(true)}}
-  else{$('fTitle').textContent='Add password';['fSite','fUser','fNote','fPw'].forEach(i=>$(i).value='')}
-  $('mkNoKey').hidden=!!savedKey;
+    if(d.mk){$('mkKeySel').value=keys.some(k=>k.id===d.mk.key)?d.mk.key:'mkkey';$('mkAlg').value=d.mk.alg||'pbkdf2';$('mkStyle').value=d.mk.style||'all';setLens(true);
+      $('plain').value=d.mk.plain;$('len').value=d.mk.len;$('lenV').textContent=d.mk.len;made={key:'mkkey',alg:'pbkdf2',style:'all',...d.mk,pw:null};remake(true)}}
+  else{$('fTitle').textContent='Add password';['fSite','fUser','fNote','fPw'].forEach(i=>$(i).value='');$('mkAlg').value='pbkdf2';$('mkStyle').value='all';setLens(false);if(keys[0])$('mkKeySel').value=keys[0].id}
+  $('mkNoKey').hidden=keys.length>0;
   $('fSite').focus();
 }
 function closeForm(fromBack){if(!fromBack)navPop('form');$('ov').hidden=true;editId=null;made=null;$('fPw').value='';$('plain').value='';$('outPw').textContent='—'}
@@ -336,7 +363,7 @@ $('form').onsubmit=async e=>{
   try{
     const raw=rnd(32),k=await aesKey(raw,['encrypt']);
     const id=editId||'e-'+b64(rnd(9)),wasEdit=!!editId,t=Date.now();
-    const mk=made&&made.pw===pw?{plain:made.plain,len:made.len}:undefined;
+    const mk=made&&made.pw===pw?{plain:made.plain,len:made.len,key:made.key,alg:made.alg,style:made.style}:undefined;
     const p=await encB(k,te.encode(pw)),m=await encDoc(id,t,te.encode(JSON.stringify({site,user,note,k:b64(raw),mk})));
     closeForm();setDoc(id,{p,m,t});toast(wasEdit?'Saved changes':'Password saved');
   }catch(x){$('fErr').textContent='Could not save. Try again.'}
@@ -344,23 +371,34 @@ $('form').onsubmit=async e=>{
 };
 
 // ---------- make password ----------
-async function makePw(plain,key,L){
-  const k=await crypto.subtle.importKey('raw',te.encode(plain),'PBKDF2',false,['deriveBits']);
-  return pick(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:te.encode('mkpw-v1|'+key),iterations:200000},k,4096)),L);
-}
+async function makePw(plain,key,L,alg='pbkdf2',style='all'){return shape(await expand(alg,key,plain),style,L)}
+// named keys: the original key is "Main" (record mkkey); others are k-<id> records holding {name,key}
+let keys=[];   // [{id,name,key}]
+async function loadKeys(){
+  const out=[];if(savedKey)out.push({id:'mkkey',name:'Main',key:savedKey});
+  for(const [id,d] of Object.entries(store)){if(!id.startsWith('k-')||d.del)continue;
+    try{const j=JSON.parse(td.decode(await decDoc(id,d)));if(typeof j.name==='string'&&typeof j.key==='string')out.push({id,name:j.name.slice(0,40),key:j.key})}catch(e){}}
+  out.sort((a,b)=>a.id==='mkkey'?-1:b.id==='mkkey'?1:a.name.localeCompare(b.name));keys=out;keysUI();fillKeySel()}
+const keyOf=id=>(keys.find(k=>k.id===id)||{}).key||'';
+function fillKeySel(){const sel=$('mkKeySel'),cur=sel.value;sel.replaceChildren(...keys.map(k=>{const o=document.createElement('option');o.value=k.id;o.textContent=k.name;return o}));
+  if(keys.some(k=>k.id===cur))sel.value=cur;$('mkNoKey').hidden=keys.length>0}
+function setLens(keep){const st=$('mkStyle').value,[a,b,d]=LENS[st]||LENS.all,r=$('len');r.min=a;r.max=b;if(!keep||+r.value<a||+r.value>b)r.value=d;
+  $('lenV').textContent=r.value;$('lenU').textContent=st==='words'?'words':st==='pin'?'digits':'characters'}
 let mkJob=0,mkT,made=null;
 // keepPw: when opening an existing entry, show the made password without replacing what is saved
 function remake(keepPw){
-  clearTimeout(mkT);const my=++mkJob,p=$('plain').value,k=$('mkKey').value.trim(),L=+$('len').value;
+  clearTimeout(mkT);const my=++mkJob,p=$('plain').value,kid=$('mkKeySel').value,k=keyOf(kid),L=+$('len').value,alg=$('mkAlg').value,style=$('mkStyle').value;
   if(!p||!k){$('outPw').textContent='—';$('mkUsed').textContent='';if(!keepPw)made=null;return}
   $('outPw').textContent='Working…';
-  mkT=setTimeout(async()=>{const r=await makePw(p,k,L);if(my!==mkJob)return;$('outPw').textContent=r||'Try a longer length';if(!r)return;
+  mkT=setTimeout(async()=>{const r=await makePw(p,k,L,alg,style);if(my!==mkJob)return;$('outPw').textContent=r||'Try a longer length';if(!r)return;
     if(keepPw===true){if(made)made.pw=$('fPw').value===r?r:null;$('mkUsed').textContent=made&&made.pw?'in use':'';return}
-    made={plain:p,len:L,pw:r};$('fPw').value=r;$('mkUsed').textContent='in use';},250);
+    made={plain:p,len:L,key:kid,alg,style,pw:r};$('fPw').value=r;$('mkUsed').textContent='in use';},250);
 }
 $('plain').addEventListener('input',()=>remake());
 $('suggest').onclick=()=>{const v=[$('fSite').value.trim(),$('fUser').value.trim()].filter(Boolean).join(' ');if(!v){toast('Type the site and username first');return}$('plain').value=v;remake()};
 $('len').addEventListener('input',()=>{$('lenV').textContent=$('len').value;if($('plain').value)remake()});
+['mkKeySel','mkAlg'].forEach(i=>$(i).addEventListener('change',()=>{if($('plain').value)remake()}));
+$('mkStyle').addEventListener('change',()=>{setLens(false);if($('plain').value)remake()});
 function keyNote(){
   const n=$('keyNote');n.className='keyst';n.replaceChildren();
   $('keyCard').hidden=!vk;
@@ -372,7 +410,7 @@ async function loadKey(){
   if(!vk)return;
   if(keyDoc){try{savedKey=td.decode(await decDoc('mkkey',keyDoc))}catch(e){savedKey=null}}else savedKey=null;
   if(savedKey&&$('mkKey').value!==savedKey){$('mkKey').value=savedKey}
-  keyNote();
+  keyNote();await loadKeys();
 }
 $('newKey').onclick=async()=>{
   if(!vk){keyNote();toast('Unlock your vault first');return}
@@ -775,5 +813,37 @@ $('install').onclick=async()=>{if(!deferred)return;deferred.prompt();await defer
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 keyNote();refresh();
-}
 
+// ---------- named keys (Sync & security) ----------
+function keysUI(){
+  const list=$('keyList');list.replaceChildren();
+  for(const k of keys.filter(k=>k.id!=='mkkey')){
+    const row=el('div','krow'),nm=el('b','',k.name),val=el('span','mono','••••-••••-••••-••••');
+    const show=el('button','btn sm','Show'),cp=el('button','btn sm','Copy'),dl=el('button','btn sm','Download'),rm=el('button','btn sm dg','Delete');
+    [show,cp,dl,rm].forEach(b=>b.type='button');
+    show.onclick=()=>{const on=show.textContent==='Show';val.textContent=on?k.key:'••••-••••-••••-••••';show.textContent=on?'Hide':'Show'};
+    cp.onclick=()=>copy(k.key,'Key');dl.onclick=()=>keyFile(k.name,k.key);
+    let arm=false;rm.onclick=async()=>{if(!arm){arm=true;rm.textContent='Delete? Tap again';setTimeout(()=>{arm=false;rm.textContent='Delete'},5000);return}
+      await delDoc(k.id);toast(`Key "${k.name}" deleted`)};
+    row.append(nm,val,el('div','kbtns'));row.lastChild.append(show,cp,dl,rm);list.append(row)}
+  $('keyListNone').hidden=keys.some(k=>k.id!=='mkkey');
+}
+function keyFile(name,key){const d=new Date(),day=d.toISOString().slice(0,10);
+  const txt=`Password vault - make-password key\n\nKey name: ${name}\nMade on: ${d.toLocaleString()}\n\n${key}\n\nAdd it on another device in Sync & security > Make-password keys > Add a key I already have.\nKeep this file private.\n`;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download=`make-password-key-${name.replace(/[^a-z0-9_-]/gi,'')||'key'}-${day}.txt`;
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('Key file saved to Downloads')}
+async function addKey(name,key){
+  name=name.trim().slice(0,40);if(!name){$('kErr').textContent='Give the key a name, like Work or Personal.';return false}
+  if(keys.some(k=>k.name.toLowerCase()===name.toLowerCase())){$('kErr').textContent='You already have a key with that name.';return false}
+  const id='k-'+b64(rnd(9)),t=Date.now();setDoc(id,{m:await encDoc(id,t,te.encode(JSON.stringify({name,key}))),t});$('kErr').textContent='';$('kName').value='';$('kVal').value='';return true}
+const KFILE=/(?:key1\.[A-Za-z0-9_-]{20,})|(?:[A-Z2-7]{4}(?:-[A-Z2-7]{4}){7})/;
+$('kNew').onclick=async()=>{if(!vk)return;const key=genAcctKey();if(await addKey($('kName').value,key)){toast('New key made. Download it to keep a copy.',3000)}};
+$('kAdd').onclick=async()=>{if(!vk)return;const v=$('kVal').value.trim(),m=v.match(KFILE);
+  if(!m){$('kErr').textContent='Paste the key (8 groups of 4 letters, or a key1.… key), or load the key file.';return}
+  if(keys.some(k=>k.key===m[0])){$('kErr').textContent='That key is already in your vault.';return}
+  if(await addKey($('kName').value,m[0]))toast('Key added')};
+$('kFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||f.size>10000){$('kErr').textContent="That isn't a key file.";return}
+  const t=await f.text(),m=t.match(KFILE),n=t.match(/Key name: (.+)/);if(!m){$('kErr').textContent='No key found in that file.';return}
+  $('kVal').value=m[0];if(n&&!$('kName').value)$('kName').value=n[1].trim();$('kErr').textContent='Key loaded. Tap Add key.'};
+$('kFileBtn').onclick=()=>$('kFile').click();
+}
